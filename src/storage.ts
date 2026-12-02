@@ -895,7 +895,10 @@ export const storage = {
 
     const updatedData = { ...data };
     if (updatedData.allowedProjects !== undefined) {
-      updatedData.allowedProjects = normalizeAllowedProjects(updatedData.allowedProjects, allUsers[index].role);
+      updatedData.allowedProjects = normalizeAllowedProjects(
+        updatedData.allowedProjects,
+        updatedData.role || allUsers[index].role
+      );
     }
 
     allUsers[index] = {

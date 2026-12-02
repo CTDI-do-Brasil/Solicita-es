@@ -56,11 +56,17 @@ export default function App() {
       }
     };
 
+    const handleUsersUpdate = () => {
+      setRequestsVersion(v => v + 1);
+    };
+
     window.addEventListener('storage-requests-updated', handleRequestsUpdate);
+    window.addEventListener('storage-users-updated', handleUsersUpdate);
     window.addEventListener('storage-auth-updated', handleAuthUpdate);
 
     return () => {
       window.removeEventListener('storage-requests-updated', handleRequestsUpdate);
+      window.removeEventListener('storage-users-updated', handleUsersUpdate);
       window.removeEventListener('storage-auth-updated', handleAuthUpdate);
     };
   }, []);
@@ -409,6 +415,7 @@ export default function App() {
         >
           <SectorUserManagementModal
             manager={currentUser.role === 'master' ? { ...currentUser, sector: simulatedSector, role: 'gestor' } : { ...currentUser, role: 'gestor' }}
+            isMaster={currentUser.role === 'master'}
             onClose={() => setShowUserModal(false)}
             onUserCreated={handleUserCreated}
           />

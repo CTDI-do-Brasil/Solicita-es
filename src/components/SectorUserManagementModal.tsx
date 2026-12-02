@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, ProjectType, ALL_PROJECTS } from '../types';
+import { User, UserRole, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS } from '../types';
 import { storage } from '../storage';
 import { getSectorColor, getProjectColor } from '../utils';
 import { 
@@ -11,6 +11,10 @@ import {
   CheckCircle2, 
   AlertCircle,
   ShieldCheck,
+  ShieldAlert,
+  ShoppingBag,
+  Building2,
+  UserCheck,
   KeyRound,
   Lock,
   Eye,
@@ -22,21 +26,59 @@ import {
 
 interface SectorUserManagementModalProps {
   manager: User;
+  isMaster?: boolean;
   onClose: () => void;
   onUserCreated?: (newUser: User) => void;
 }
 
+const DEV_ROLE_OPTIONS: Array<{
+  value: UserRole;
+  label: string;
+  description: string;
+  buttonLabel: string;
+}> = [
+  {
+    value: 'colaborador',
+    label: 'Solicitante',
+    description: 'Abre solicitações nos projetos liberados',
+    buttonLabel: 'Criar Solicitante',
+  },
+  {
+    value: 'gestor',
+    label: 'Gestor da Área',
+    description: 'Aprova pedidos e gerencia o setor',
+    buttonLabel: 'Criar Gestor da Área',
+  },
+  {
+    value: 'compras',
+    label: 'Compras',
+    description: 'Cotações, pedidos e gestão de compras',
+    buttonLabel: 'Criar Usuário de Compras',
+  },
+  {
+    value: 'aprovador',
+    label: 'Aprovador',
+    description: 'Alçada executiva de aprovação',
+    buttonLabel: 'Criar Aprovador',
+  },
+];
+
 export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps> = ({
   manager,
+  isMaster = false,
   onClose,
   onUserCreated,
 }) => {
   const managerSector = manager?.sector || 'Produção';
   const managerName = manager?.name || 'Gestor Responsável';
 
-  const [users, setUsers] = useState<User[]>(() => {
+  const [selectedRole, setSelectedRole] = useState<UserRole>('colaborador');
+  const [selectedSector, setSelectedSector] = useState<SectorType>(managerSector);
+  const [listScope, setListScope] = useState<'setor' | 'todos'>('setor');
+
+  const [allUsers, setAllUsers] = useState<User[]>(() => {
     try {
-      return storage.getUsers().filter(u => u && u.sector === managerSector);
+      return storage.getUsers();
     } catch {
       return [];
     }
@@ -65,16 +107,49 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
   useEffect(() => {
     const handleStorageUpdate = () => {
       try {
-        setUsers(storage.getUsers().filter(u => u && u.sector === managerSector));
+        setAllUsers(storage.getUsers());
       } catch (err) {
         console.error('Erro ao atualizar lista de usuários:', err);
       }
     };
     window.addEventListener('storage-users-updated', handleStorageUpdate);
     return () => window.removeEventListener('storage-users-updated', handleStorageUpdate);
-  }, [managerSector]);
+  }, []);
 
-  const sectorColor = getSectorColor(managerSector);
+  const activeSector: SectorType = isMaster ? selectedSector : managerSector;
+  const effectiveRole: UserRole = isMaster ? selectedRole : 'colaborador';
+  const requiresProjects = effectiveRole === 'colaborador';
+
+  const users = isMaster && listScope === 'todos'
+    ? allUsers.filter(Boolean)
+    : allUsers.filter(u => u && u.sector === activeSector);
+
+  const sectorColor = getSectorColor(activeSector);
+
+  const handleSelectRole = (role: UserRole) => {
+    setSelectedRole(role);
+    if (role === 'compras') {
+      setSelectedSector('Compras');
+    } else if (role === 'aprovador') {
+      if (selectedSector === 'Compras') {
+        setSelectedSector('Diretor');
+      }
+    } else {
+      if (selectedSector === 'Compras') {
+        setSelectedSector(managerSector !== 'Compras' ? managerSector : 'Produção');
+      }
+    }
+  };
+
+  const getRoleLabel = (role: UserRole) => {
+    switch (role) {
+      case 'gestor': return 'Gestor da Área';
+      case 'compras': return 'Compras';
+      case 'aprovador': return 'Aprovador';
+      case 'master': return 'Master';
+      default: return 'Solicitante';
+    }
+  };
 
   const getUserInitials = (userName?: string) => {
     if (!userName) return 'U';
@@ -95,36 +170,61 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
       return;
     }
 
-    if (!Array.isArray(selectedProjects) || selectedProjects.length === 0) {
-      setErrorMsg('Por favor, selecione pelo menos um projeto para o colaborador.');
+    if (requiresProjects && (!Array.isArray(selectedProjects) || selectedProjects.length === 0)) {
+      setErrorMsg('Por favor, selecione pelo menos um projeto para o solicitante.');
       return;
     }
 
     // Check if email already in use
-    const allUsers = storage.getUsers();
-    if (allUsers.some(u => u && u.email && u.email.toLowerCase() === email.trim().toLowerCase())) {
+    const currentAllUsers = storage.getUsers();
+    if (currentAllUsers.some(u => u && u.email && u.email.toLowerCase() === email.trim().toLowerCase())) {
       setErrorMsg('Este e-mail já está cadastrado no sistema.');
       return;
     }
 
     try {
       const chosenPassword = initialPassword.trim() || '123456';
-      const newUser = storage.createUserByManager(manager, {
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        position: position.trim(),
-        password: chosenPassword,
-        allowedProjects: selectedProjects,
-      });
+      let newUser: User;
 
-      setUsers(prev => [...prev.filter(u => u.id !== newUser.id), newUser]);
+      if (isMaster) {
+        newUser = storage.createMasterUser({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          role: selectedRole,
+          sector: selectedSector,
+          position: position.trim(),
+          password: chosenPassword,
+          allowedProjects: requiresProjects ? selectedProjects : [...ALL_PROJECTS],
+        });
+      } else {
+        newUser = storage.createUserByManager(manager, {
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          position: position.trim(),
+          password: chosenPassword,
+          allowedProjects: selectedProjects,
+        });
+      }
+
+      setAllUsers(prev => [...prev.filter(u => u.id !== newUser.id), newUser]);
       setName('');
       setEmail('');
       setPosition('');
       setInitialPassword('');
       setSelectedProjects(['Manutenção/Engenharia']);
-      const projLabel = Array.isArray(newUser.allowedProjects) ? newUser.allowedProjects.join(', ') : 'Manutenção/Engenharia';
-      setSuccessMsg(`Usuário "${newUser.name}" cadastrado com sucesso! Projetos: ${projLabel}.`);
+
+      if (isMaster) {
+        const extra = requiresProjects && Array.isArray(newUser.allowedProjects)
+          ? ` • Projetos: ${newUser.allowedProjects.join(', ')}`
+          : ' • Todos os Projetos';
+        setSuccessMsg(
+          `Usuário "${newUser.name}" (${getRoleLabel(newUser.role)} • ${newUser.sector}) cadastrado com sucesso!${extra}.`
+        );
+      } else {
+        const projLabel = Array.isArray(newUser.allowedProjects) ? newUser.allowedProjects.join(', ') : 'Manutenção/Engenharia';
+        setSuccessMsg(`Usuário "${newUser.name}" cadastrado com sucesso! Projetos: ${projLabel}.`);
+      }
+
       if (typeof onUserCreated === 'function') {
         onUserCreated(newUser);
       }
@@ -174,7 +274,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
 
     try {
       storage.updateUserPassword(resetUser.id, newPassword);
-      setUsers(prev => prev.map(u => u.id === resetUser.id ? { ...u, password: newPassword } : u));
+      setAllUsers(prev => prev.map(u => u.id === resetUser.id ? { ...u, password: newPassword } : u));
       setLastResetInfo({ name: resetUser.name, password: newPassword });
       setSuccessMsg(`Senha do colaborador "${resetUser.name}" redefinida com sucesso!`);
       setErrorMsg('');
@@ -212,32 +312,39 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
     }
 
     storage.updateUser(editingProjectsUser.id, { allowedProjects: userProjectsToEdit });
-    setUsers(prev => prev.map(u => u.id === editingProjectsUser.id ? { ...u, allowedProjects: userProjectsToEdit } : u));
+    setAllUsers(prev => prev.map(u => u.id === editingProjectsUser.id ? { ...u, allowedProjects: userProjectsToEdit } : u));
     setSuccessMsg(`Projetos autorizados para "${editingProjectsUser.name}" atualizados com sucesso!`);
     setEditingProjectsUser(null);
   };
 
+  const activeRoleOption = DEV_ROLE_OPTIONS.find(r => r.value === selectedRole) || DEV_ROLE_OPTIONS[0];
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6">
-      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 relative">
+      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 relative my-auto">
         
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs">
-              <Users className="w-4 h-4" />
+            <div className={`w-8 h-8 rounded-lg text-white flex items-center justify-center shadow-xs ${isMaster ? 'bg-slate-900' : 'bg-indigo-600'}`}>
+              {isMaster ? <ShieldAlert className="w-4 h-4 text-amber-400" /> : <Users className="w-4 h-4" />}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base font-bold text-slate-900">
-                  Gerenciar Equipe do Setor
+                  {isMaster ? 'Gerenciar Usuários do Sistema' : 'Gerenciar Equipe do Setor'}
                 </h2>
+                {isMaster && (
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                    DEV / MASTER
+                  </span>
+                )}
                 <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${sectorColor.badge}`}>
-                  {manager.sector}
+                  {activeSector}
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Gestor responsável: {manager.name}
+                {isMaster ? `Desenvolvedor Master: ${managerName}` : `Gestor responsável: ${managerName}`}
               </p>
             </div>
           </div>
@@ -250,10 +357,20 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
         </div>
 
         {/* Instructions banner */}
-        <div className="px-6 py-3 bg-indigo-50/60 border-b border-indigo-100 text-xs text-indigo-900 flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+        <div className={`px-6 py-3 border-b text-xs flex items-center gap-2 ${
+          isMaster
+            ? 'bg-amber-50/70 border-amber-200/80 text-amber-950'
+            : 'bg-indigo-50/60 border-indigo-100 text-indigo-900'
+        }`}>
+          {isMaster ? (
+            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+          ) : (
+            <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+          )}
           <span>
-            Como gestor da área, você define os projetos autorizados para cada colaborador e gerencia credenciais de acesso. Os membros só poderão abrir solicitações nos projetos liberados.
+            {isMaster
+              ? 'Modo Desenvolvedor Master: você pode criar Solicitantes, Gestores da Área, Compras e Aprovadores em qualquer setor, além de gerenciar projetos e senhas.'
+              : 'Como gestor da área, você define os projetos autorizados para cada colaborador e gerencia credenciais de acesso. Os membros só poderão abrir solicitações nos projetos liberados.'}
           </span>
         </div>
 
@@ -263,7 +380,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
           <form onSubmit={handleCreate} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
             <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <UserPlus className="w-4 h-4 text-indigo-600" />
-              Cadastrar Novo Colaborador no Setor
+              {isMaster ? 'Cadastrar Novo Usuário' : 'Cadastrar Novo Colaborador no Setor'}
             </h3>
 
             {errorMsg && (
@@ -308,6 +425,73 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                     </>
                   )}
                 </button>
+              </div>
+            )}
+
+            {/* Dev Master Controls: Tipo de Usuário e Setor */}
+            {isMaster && (
+              <div className="space-y-3 pb-2 border-b border-slate-200">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Tipo de Usuário <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {DEV_ROLE_OPTIONS.map((opt) => {
+                      const isActive = selectedRole === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => handleSelectRole(opt.value)}
+                          className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                            isActive
+                              ? opt.value === 'gestor'
+                                ? 'bg-indigo-50 border-indigo-400 text-indigo-950 shadow-2xs ring-1 ring-indigo-300'
+                                : opt.value === 'compras'
+                                ? 'bg-cyan-50 border-cyan-400 text-cyan-950 shadow-2xs ring-1 ring-cyan-300'
+                                : opt.value === 'aprovador'
+                                ? 'bg-purple-50 border-purple-400 text-purple-950 shadow-2xs ring-1 ring-purple-300'
+                                : 'bg-slate-900 border-slate-900 text-white shadow-2xs'
+                              : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 text-xs font-bold leading-tight">
+                            {opt.value === 'colaborador' && <UserCheck className="w-3.5 h-3.5 shrink-0" />}
+                            {opt.value === 'gestor' && <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-indigo-600" />}
+                            {opt.value === 'compras' && <ShoppingBag className="w-3.5 h-3.5 shrink-0 text-cyan-600" />}
+                            {opt.value === 'aprovador' && <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-purple-600" />}
+                            <span className="truncate">{opt.label}</span>
+                          </div>
+                          <div className={`text-[10px] mt-0.5 leading-snug ${isActive && opt.value === 'colaborador' ? 'text-slate-300' : 'text-slate-500'}`}>
+                            {opt.description}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Setor do Usuário <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                      <Building2 className="w-3.5 h-3.5" />
+                    </div>
+                    <select
+                      id="new-user-sector"
+                      value={selectedSector}
+                      onChange={(e) => setSelectedSector(e.target.value as SectorType)}
+                      className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 font-semibold focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden"
+                    >
+                      <option value="Compras">Compras</option>
+                      {ALL_SECTORS.map(s => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -363,7 +547,15 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                     required
                     value={position}
                     onChange={(e) => setPosition(e.target.value)}
-                    placeholder="ex: Analista de Processos, Operador Líder"
+                    placeholder={
+                      effectiveRole === 'gestor'
+                        ? 'ex: Gerente de Engenharia'
+                        : effectiveRole === 'compras'
+                        ? 'ex: Comprador Pleno, Coordenador de Suprimentos'
+                        : effectiveRole === 'aprovador'
+                        ? 'ex: Diretor Financeiro, Diretor Industrial'
+                        : 'ex: Analista de Processos, Operador Líder'
+                    }
                     className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden"
                   />
                 </div>
@@ -389,68 +581,77 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
               </div>
             </div>
 
-            {/* Project Selection */}
-            <div className="pt-1 border-t border-slate-200">
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                  <FolderKanban className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Projetos Autorizados para Compra</span>
-                  <span className="text-rose-500">*</span>
-                </label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedProjects([...ALL_PROJECTS])}
-                    className="text-[11px] text-indigo-600 hover:text-indigo-800 font-medium cursor-pointer"
-                  >
-                    Marcar Todos
-                  </button>
-                  <span className="text-slate-300">|</span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedProjects([])}
-                    className="text-[11px] text-slate-500 hover:text-slate-700 font-medium cursor-pointer"
-                  >
-                    Desmarcar Todos
-                  </button>
+            {/* Project Selection (only for Solicitante / Colaborador) */}
+            {requiresProjects ? (
+              <div className="pt-1 border-t border-slate-200">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <FolderKanban className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Projetos Autorizados para Compra</span>
+                    <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProjects([...ALL_PROJECTS])}
+                      className="text-[11px] text-indigo-600 hover:text-indigo-800 font-medium cursor-pointer"
+                    >
+                      Marcar Todos
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProjects([])}
+                      className="text-[11px] text-slate-500 hover:text-slate-700 font-medium cursor-pointer"
+                    >
+                      Desmarcar Todos
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500 mb-2">
+                  O solicitante poderá realizar solicitações de compra exclusivamente nos projetos selecionados:
+                </p>
+                
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {ALL_PROJECTS.map((proj) => {
+                    const isSelected = Array.isArray(selectedProjects) && selectedProjects.includes(proj);
+                    const color = getProjectColor(proj);
+                    return (
+                      <button
+                        key={proj}
+                        type="button"
+                        onClick={() => {
+                          if (isSelected) {
+                            setSelectedProjects(prev => (Array.isArray(prev) ? prev.filter(p => p !== proj) : []));
+                          } else {
+                            setSelectedProjects(prev => (Array.isArray(prev) ? [...prev, proj] : [proj]));
+                          }
+                        }}
+                        className={`p-2 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer text-left ${
+                          isSelected
+                            ? `${color.bg} ${color.badge} shadow-2xs font-bold`
+                            : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
+                          isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'
+                        }`}>
+                          {isSelected && <Check className="w-3 h-3" />}
+                        </div>
+                        <span className="truncate">{proj}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-              <p className="text-[11px] text-slate-500 mb-2">
-                O colaborador poderá realizar solicitações de compra exclusivamente nos projetos selecionados:
-              </p>
-              
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {ALL_PROJECTS.map((proj) => {
-                  const isSelected = Array.isArray(selectedProjects) && selectedProjects.includes(proj);
-                  const color = getProjectColor(proj);
-                  return (
-                    <button
-                      key={proj}
-                      type="button"
-                      onClick={() => {
-                        if (isSelected) {
-                          setSelectedProjects(prev => (Array.isArray(prev) ? prev.filter(p => p !== proj) : []));
-                        } else {
-                          setSelectedProjects(prev => (Array.isArray(prev) ? [...prev, proj] : [proj]));
-                        }
-                      }}
-                      className={`p-2 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer text-left ${
-                        isSelected
-                          ? `${color.bg} ${color.badge} shadow-2xs font-bold`
-                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
-                        isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'
-                      }`}>
-                        {isSelected && <Check className="w-3 h-3" />}
-                      </div>
-                      <span className="truncate">{proj}</span>
-                    </button>
-                  );
-                })}
+            ) : (
+              <div className="p-2.5 bg-white border border-slate-200 rounded-xl text-[11px] text-slate-600 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  O perfil <strong>{activeRoleOption.label}</strong> recebe automaticamente acesso a <strong>todos os projetos</strong>, sem necessidade de seleção manual.
+                </span>
               </div>
-            </div>
+            )}
 
             <div className="flex justify-end pt-2">
               <button
@@ -459,96 +660,153 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                 className="w-full sm:w-auto py-1.5 px-5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                Criar Colaborador
+                {isMaster ? activeRoleOption.buttonLabel : 'Criar Colaborador'}
               </button>
             </div>
           </form>
 
           {/* Current Sector Users List */}
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                Membros Atuais ({users.length})
+                {isMaster && listScope === 'todos'
+                  ? `Todos os Usuários (${users.length})`
+                  : `Membros do Setor ${activeSector} (${users.length})`}
               </h3>
-              <span className="text-[11px] text-slate-500">
-                Acesso restrito exclusivamente ao setor {manager.sector}
-              </span>
+              {isMaster ? (
+                <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setListScope('setor')}
+                    className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
+                      listScope === 'setor' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Setor {activeSector}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setListScope('todos')}
+                    className={`px-2.5 py-0.5 rounded-md font-semibold transition-colors cursor-pointer ${
+                      listScope === 'todos' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Todos ({allUsers.length})
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[11px] text-slate-500">
+                  Acesso restrito exclusivamente ao setor {manager.sector}
+                </span>
+              )}
             </div>
 
             <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden max-h-72 overflow-y-auto">
-              {users.filter(Boolean).map((u) => {
-                const userProjects = Array.isArray(u.allowedProjects)
-                  ? u.allowedProjects
-                  : (typeof u.allowedProjects === 'string' && u.allowedProjects
-                    ? [u.allowedProjects as ProjectType]
-                    : []);
+              {users.filter(Boolean).length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400 bg-white">
+                  Nenhum usuário cadastrado no setor {activeSector} até o momento.
+                </div>
+              ) : (
+                users.filter(Boolean).map((u) => {
+                  const userProjects = Array.isArray(u.allowedProjects)
+                    ? u.allowedProjects
+                    : (typeof u.allowedProjects === 'string' && u.allowedProjects
+                      ? [u.allowedProjects as ProjectType]
+                      : []);
+                  const uSectorColor = getSectorColor(u.sector);
 
-                return (
-                  <div key={u.id} className="p-3 bg-white hover:bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between transition-colors gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center shrink-0 mt-0.5">
-                        {getUserInitials(u.name)}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5 truncate">
-                          <span className="truncate">{u.name || 'Sem Nome'}</span>
-                          {u.role === 'gestor' && (
-                            <span className="text-[10px] px-1.5 py-0.2 bg-indigo-100 text-indigo-800 rounded font-medium shrink-0">
-                              Gestor
-                            </span>
-                          )}
+                  return (
+                    <div key={u.id} className="p-3 bg-white hover:bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between transition-colors gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                          {getUserInitials(u.name)}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate">{u.position || 'Colaborador'} • {u.email}</div>
-                        
-                        {/* Projects Badges */}
-                        <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5">Projetos:</span>
-                          {u.role === 'gestor' ? (
-                            <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
-                              Todos os Projetos
-                            </span>
-                          ) : userProjects.length > 0 ? (
-                            userProjects.map((p) => {
-                              const pColor = getProjectColor(p);
-                              return (
-                                <span key={p} className={`px-1.5 py-0.2 rounded text-[10px] font-semibold border ${pColor.badge}`}>
-                                  {p}
-                                </span>
-                              );
-                            })
-                          ) : (
-                            <span className="text-[10px] text-slate-400 italic">Nenhum projeto configurado</span>
-                          )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                            <span className="truncate">{u.name || 'Sem Nome'}</span>
+                            {u.role === 'master' && (
+                              <span className="text-[10px] px-1.5 py-0.2 bg-amber-100 text-amber-900 border border-amber-300 rounded font-bold shrink-0">
+                                Master
+                              </span>
+                            )}
+                            {u.role === 'gestor' && (
+                              <span className="text-[10px] px-1.5 py-0.2 bg-indigo-100 text-indigo-800 rounded font-medium shrink-0">
+                                Gestor
+                              </span>
+                            )}
+                            {u.role === 'compras' && (
+                              <span className="text-[10px] px-1.5 py-0.2 bg-cyan-100 text-cyan-800 rounded font-medium shrink-0">
+                                Compras
+                              </span>
+                            )}
+                            {u.role === 'aprovador' && (
+                              <span className="text-[10px] px-1.5 py-0.2 bg-purple-100 text-purple-800 rounded font-medium shrink-0">
+                                Aprovador
+                              </span>
+                            )}
+                            {u.role === 'colaborador' && (
+                              <span className="text-[10px] px-1.5 py-0.2 bg-slate-100 text-slate-700 rounded font-medium shrink-0">
+                                Solicitante
+                              </span>
+                            )}
+                            {isMaster && listScope === 'todos' && (
+                              <span className={`text-[10px] px-1.5 py-0.2 rounded-full border font-semibold shrink-0 ${uSectorColor.badge}`}>
+                                {u.sector}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">{u.position || 'Colaborador'} • {u.email}</div>
+                          
+                          {/* Projects Badges */}
+                          <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-0.5">Projetos:</span>
+                            {u.role !== 'colaborador' ? (
+                              <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                                Todos os Projetos
+                              </span>
+                            ) : userProjects.length > 0 ? (
+                              userProjects.map((p) => {
+                                const pColor = getProjectColor(p);
+                                return (
+                                  <span key={p} className={`px-1.5 py-0.2 rounded text-[10px] font-semibold border ${pColor.badge}`}>
+                                    {p}
+                                  </span>
+                                );
+                              })
+                            ) : (
+                              <span className="text-[10px] text-slate-400 italic">Nenhum projeto configurado</span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                      {u.role !== 'gestor' && (
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                        {u.role === 'colaborador' && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditProjects(u)}
+                            className="px-2 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Alterar projetos autorizados"
+                          >
+                            <FolderKanban className="w-3.5 h-3.5 text-slate-600" />
+                            <span>Projetos</span>
+                          </button>
+                        )}
+
                         <button
                           type="button"
-                          onClick={() => handleOpenEditProjects(u)}
-                          className="px-2 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
-                          title="Alterar projetos autorizados"
+                          onClick={() => handleOpenResetPassword(u)}
+                          className="px-2 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 border border-indigo-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                          title={`Redefinir senha de acesso de ${u.name || 'usuário'}`}
                         >
-                          <FolderKanban className="w-3.5 h-3.5 text-slate-600" />
-                          <span>Projetos</span>
+                          <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Redefinir Senha</span>
                         </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => handleOpenResetPassword(u)}
-                        className="px-2 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 border border-indigo-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                        title={`Redefinir senha de acesso de ${u.name || 'usuário'}`}
-                      >
-                        <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
-                        <span>Redefinir Senha</span>
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 
@@ -579,10 +837,10 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">
-                    Redefinir Senha do Colaborador
+                    Redefinir Senha do Usuário
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Setor {manager.sector}
+                    Setor {resetUser.sector}
                   </p>
                 </div>
               </div>

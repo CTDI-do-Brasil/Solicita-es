@@ -216,30 +216,42 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
       return;
     }
 
-    if (formProjects.length === 0) {
-      setUserFormError('Selecione pelo menos um projeto para o colaborador.');
+    const requiresProjects = formRole === 'colaborador';
+    if (requiresProjects && formProjects.length === 0) {
+      setUserFormError('Selecione pelo menos um projeto para o solicitante.');
       return;
     }
+
+    const normalizedEmail = formEmail.trim().toLowerCase();
+    const existingWithEmail = storage.getUsers().find(
+      u => u && u.email && u.email.toLowerCase() === normalizedEmail && u.id !== editingUser?.id
+    );
+    if (existingWithEmail) {
+      setUserFormError('Este e-mail já está cadastrado no sistema.');
+      return;
+    }
+
+    const resolvedProjects = requiresProjects ? formProjects : [...ALL_PROJECTS];
 
     if (editingUser) {
       storage.updateUser(editingUser.id, {
         name: formName.trim(),
-        email: formEmail.trim(),
+        email: normalizedEmail,
         sector: formSector,
         role: formRole,
         position: formPosition.trim(),
-        allowedProjects: formProjects,
+        allowedProjects: resolvedProjects,
         ...(formPassword.trim() ? { password: formPassword.trim() } : {}),
       });
     } else {
       storage.createMasterUser({
         name: formName.trim(),
-        email: formEmail.trim(),
+        email: normalizedEmail,
         sector: formSector,
         role: formRole,
         position: formPosition.trim(),
         password: formPassword.trim() || '123456',
-        allowedProjects: formProjects,
+        allowedProjects: resolvedProjects,
       });
     }
 
@@ -1168,7 +1180,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               <div className="flex items-center gap-2">
                 <UserPlus className="w-5 h-5 text-indigo-300" />
                 <h3 className="text-base font-bold">
-                  {editingUser ? 'Editar Colaborador' : 'Adicionar Novo Usuário (Master)'}
+                  {editingUser ? 'Editar Usuário' : 'Adicionar Novo Usuário (Master)'}
                 </h3>
               </div>
               <button
@@ -1218,6 +1230,33 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Papel no Sistema <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={formRole}
+                    onChange={(e) => {
+                      const nextRole = e.target.value as UserRole;
+                      setFormRole(nextRole);
+                      if (nextRole === 'compras') {
+                        setFormSector('Compras');
+                      } else if (nextRole === 'aprovador') {
+                        if (formSector === 'Compras') setFormSector('Diretor');
+                      } else if (formSector === 'Compras') {
+                        setFormSector('Produção');
+                      }
+                    }}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-hidden font-medium"
+                  >
+                    <option value="colaborador">Solicitante (Colaborador)</option>
+                    <option value="gestor">Gestor da Área</option>
+                    <option value="compras">Compras</option>
+                    <option value="aprovador">Aprovador</option>
+                    <option value="master">Desenvolvedor Master</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
                     Setor <span className="text-rose-500">*</span>
                   </label>
                   <select
@@ -1231,23 +1270,6 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                     ))}
                   </select>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Papel no Sistema <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={formRole}
-                    onChange={(e) => setFormRole(e.target.value as UserRole)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-hidden font-medium"
-                  >
-                    <option value="colaborador">Colaborador</option>
-                    <option value="gestor">Gestor do Setor</option>
-                    <option value="compras">Setor de Compras</option>
-                    <option value="aprovador">Aprovador</option>
-                    <option value="master">Desenvolvedor Master</option>
-                  </select>
-                </div>
               </div>
 
               <div>
@@ -1258,7 +1280,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                   type="text"
                   value={formPosition}
                   onChange={(e) => setFormPosition(e.target.value)}
-                  placeholder="ex: Engenheiro Mecânico, Analista Fiscal Pleno..."
+                  placeholder="ex: Engenheiro Mecânico, Comprador Pleno, Diretor..."
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-hidden"
                   required
                 />
@@ -1277,55 +1299,64 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Projetos Autorizados para Compra <span className="text-rose-500">*</span>
-                </label>
-                <div className="grid grid-cols-2 gap-2 mt-1">
-                  {ALL_PROJECTS.map((proj) => {
-                    const isChecked = Array.isArray(formProjects) && formProjects.includes(proj);
-                    return (
-                      <button
-                        key={proj}
-                        type="button"
-                        onClick={() => {
-                          if (isChecked) {
-                            setFormProjects(prev => (Array.isArray(prev) ? prev.filter(p => p !== proj) : []));
-                          } else {
-                            setFormProjects(prev => (Array.isArray(prev) ? [...prev, proj] : [proj]));
-                          }
-                        }}
-                        className={`p-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer text-left ${
-                          isChecked
-                            ? 'bg-indigo-50 border-indigo-400 text-indigo-900 font-bold'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className={`w-3.5 h-3.5 rounded flex items-center justify-center shrink-0 border ${
-                          isChecked ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'
-                        }`}>
-                          {isChecked && <Check className="w-2.5 h-2.5" />}
-                        </div>
-                        <span className="truncate">{proj}</span>
-                      </button>
-                    );
-                  })}
+              {formRole === 'colaborador' ? (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Projetos Autorizados para Compra <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 mt-1">
+                    {ALL_PROJECTS.map((proj) => {
+                      const isChecked = Array.isArray(formProjects) && formProjects.includes(proj);
+                      return (
+                        <button
+                          key={proj}
+                          type="button"
+                          onClick={() => {
+                            if (isChecked) {
+                              setFormProjects(prev => (Array.isArray(prev) ? prev.filter(p => p !== proj) : []));
+                            } else {
+                              setFormProjects(prev => (Array.isArray(prev) ? [...prev, proj] : [proj]));
+                            }
+                          }}
+                          className={`p-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer text-left ${
+                            isChecked
+                              ? 'bg-indigo-50 border-indigo-400 text-indigo-900 font-bold'
+                              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className={`w-3.5 h-3.5 rounded flex items-center justify-center shrink-0 border ${
+                            isChecked ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'
+                          }`}>
+                            {isChecked && <Check className="w-2.5 h-2.5" />}
+                          </div>
+                          <span className="truncate">{proj}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-600 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    Este perfil recebe acesso automático a <strong>todos os projetos</strong>.
+                  </span>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setShowUserModal(false)}
-                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
+                  className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors"
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
                 >
-                  {editingUser ? 'Salvar Alterações' : 'Criar Colaborador'}
+                  {editingUser ? 'Salvar Alterações' : 'Criar Usuário'}
                 </button>
               </div>
 
