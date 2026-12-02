@@ -1073,60 +1073,509 @@ export const storage = {
     }
     const code = `S${String(nextNum).padStart(5, '0')}`;
     const now = new Date().toISOString();
+    const ts = Date.now();
+    const existingInSectorCount = all.filter(r => r.sector === sector).length;
 
-    const sampleBySector: Record<string, { title: string; desc: string; reason: string; requester: string; items: RequestItem[] }> = {
-      'Manutenção': {
-        title: 'Kit de Chaves Isoladas VDE 1000V e Multímetro Fluke 179 True-RMS',
-        desc: 'Conjunto de chaves de fenda e phillips com isolamento 1000V conforme norma NR-10 e multímetro digital True-RMS com calibração RBC para manutenção elétrica da subestação.',
-        reason: 'Substituição das ferramentas elétricas manuais desgastadas e atendimento obrigatório às normas de segurança NR-10 nos quadros e painéis de força.',
-        requester: 'Felipe Santana',
-        items: [
-          { id: `it-m-${Date.now()}-1`, name: 'Multímetro Digital Fluke 179 True-RMS', description: 'Multímetro com pontas de prova e termopar', quantity: 2, unit: 'unidades' },
-          { id: `it-m-${Date.now()}-2`, name: 'Jogo de Chaves Isoladas VDE 1000V Gedore', description: 'Fenda e Phillips isoladas até 1000V conforme NR-10', quantity: 2, unit: 'jogos' }
-        ]
-      },
-      'Produção': {
-        title: 'Lote de Sensores Fotoelétricos Industriais 24V',
-        desc: 'Sensores reflexivos industriais para detecção de passagem de peças na esteira da linha 3.',
-        reason: 'Substituição de sensores com desgaste e intermitência de sinal na esteira principal.',
-        requester: 'João Pedro Neves',
-        items: [
-          { id: `it-p-${Date.now()}-1`, name: 'Sensor Fotoelétrico 24V PNP', description: 'Sensor óptico com alcance de 2 metros', quantity: 6, unit: 'peças' }
-        ]
-      },
-      'TI': {
-        title: 'Cabos Patch Cord Cat6 2.5m e Conectores RJ45 Blindados',
-        desc: 'Pacote com 50 patch cords azuis e 100 conectores para reorganização do rack da sala técnica.',
-        reason: 'Reestruturação de cabeamento da sala técnica.',
-        requester: 'Guilherme Santos',
-        items: [
-          { id: `it-t-${Date.now()}-1`, name: 'Patch Cord Cat6 2.5m', description: 'Cabo de rede conectorizado', quantity: 50, unit: 'unidades' }
-        ]
-      }
+    interface SampleItemDef {
+      name: string;
+      description: string;
+      quantity: number;
+      unit: string;
+      linkUrl: string;
+      baseUnitPrice: number;
+      shippingCost: number;
+      suppliers: [string, string, string];
+    }
+
+    interface SampleTemplate {
+      title: string;
+      desc: string;
+      reason: string;
+      requester: string;
+      priority: 'baixa' | 'media' | 'alta' | 'urgente';
+      project: ProjectType;
+      items: SampleItemDef[];
+    }
+
+    const sampleCatalog: Record<string, SampleTemplate[]> = {
+      'Produção': [
+        {
+          title: 'Lote de Sensores Fotoelétricos Industriais 24V',
+          desc: 'Sensores reflexivos industriais para detecção de passagem de peças na esteira da linha 3.',
+          reason: 'Substituição de sensores com desgaste e intermitência de sinal na esteira principal.',
+          requester: 'João Pedro Neves',
+          priority: 'alta',
+          project: 'Cielo',
+          items: [
+            {
+              name: 'Sensor Fotoelétrico 24V PNP Omron E3Z',
+              description: 'Sensor óptico reflexivo industrial com alcance de 2 metros e cabo 2m',
+              quantity: 6,
+              unit: 'peças',
+              linkUrl: 'https://www.mercadolivre.com.br/sensor-fotoeletrico-industrial-24v-pnp',
+              baseUnitPrice: 285.0,
+              shippingCost: 45.0,
+              suppliers: ['Automação Industrial Paulista Ltda', 'Elétrica & Sensores Brasil', 'TechControl Distribuidora'],
+            },
+          ],
+        },
+        {
+          title: 'Kit Ferramentas Pneumáticas e Mangueiras Espirais para Linha 1',
+          desc: 'Parafusadeiras pneumáticas de precisão e mangueiras reforçadas de PU para bancada de montagem.',
+          reason: 'Expansão dos postos de montagem e padronização de torque na linha 1.',
+          requester: 'João Pedro Neves',
+          priority: 'media',
+          project: 'Claro',
+          items: [
+            {
+              name: 'Parafusadeira Pneumática Industrial 1/4"',
+              description: 'Torque ajustável com reversão rápida para montagem em série',
+              quantity: 3,
+              unit: 'unidades',
+              linkUrl: 'https://www.lojadomecanico.com.br/parafusadeira-pneumatica-industrial',
+              baseUnitPrice: 640.0,
+              shippingCost: 60.0,
+              suppliers: ['Loja do Mecânico Corporativo', 'Ferramentas Sul Industrial', 'PneumaTech Suprimentos'],
+            },
+            {
+              name: 'Mangueira Espiral PU 8mm x 10m com Engate Rápido',
+              description: 'Mangueira de poliuretano de alta pressão com conectores metálicos',
+              quantity: 6,
+              unit: 'unidades',
+              linkUrl: 'https://www.lojadomecanico.com.br/mangueira-espiral-pu-engate-rapido',
+              baseUnitPrice: 78.5,
+              shippingCost: 25.0,
+              suppliers: ['Loja do Mecânico Corporativo', 'Ferramentas Sul Industrial', 'PneumaTech Suprimentos'],
+            },
+          ],
+        },
+      ],
+      'Financeiro': [
+        {
+          title: 'Licenças Anuais Software de Conciliação Bancária & BI Financeiro',
+          desc: 'Pacote de licenças para automação de conciliação de extratos OFX e relatórios gerenciais de fluxo de caixa.',
+          reason: 'Redução de retrabalho manual no fechamento contábil mensal e auditoria financeira.',
+          requester: 'Larissa Mendes',
+          priority: 'alta',
+          project: 'Manutenção/Engenharia',
+          items: [
+            {
+              name: 'Licença Anual Módulo Conciliação Bancária OFX',
+              description: 'Assinatura corporativa anual com integração multi-bancos e suporte dedicado',
+              quantity: 3,
+              unit: 'licenças',
+              linkUrl: 'https://www.totvs.com/sistemas-de-gestao/financeiro/',
+              baseUnitPrice: 1450.0,
+              shippingCost: 0,
+              suppliers: ['FinTech Soluções Corporativas Ltda', 'ERP Cloud Brasil S.A.', 'Controller Soft Sistemas'],
+            },
+          ],
+        },
+        {
+          title: 'Monitores Ultrawide 29" e Calculadoras Financeiras HP 12C Gold',
+          desc: 'Equipamentos de apoio para análise de planilhas de tesouraria, contas a pagar e controladoria.',
+          reason: 'Melhoria de produtividade nas rotinas de conciliação e apuração financeira.',
+          requester: 'Larissa Mendes',
+          priority: 'media',
+          project: 'VIVO',
+          items: [
+            {
+              name: 'Monitor LG UltraWide 29" IPS Full HD',
+              description: 'Tela 21:9 com ajuste de inclinação e entrada HDMI/DisplayPort',
+              quantity: 2,
+              unit: 'unidades',
+              linkUrl: 'https://www.kabum.com.br/produto/monitor-lg-ultrawide-29-ips',
+              baseUnitPrice: 1290.0,
+              shippingCost: 55.0,
+              suppliers: ['KaBuM! Empresas', 'Dell & Periféricos Corporativos', 'Kalunga B2B'],
+            },
+            {
+              name: 'Calculadora Financeira HP 12C Gold',
+              description: 'Calculadora financeira oficial com estojo protetor',
+              quantity: 3,
+              unit: 'unidades',
+              linkUrl: 'https://www.kalunga.com.br/prod/calculadora-financeira-hp-12c-gold',
+              baseUnitPrice: 420.0,
+              shippingCost: 20.0,
+              suppliers: ['Kalunga B2B', 'KaBuM! Empresas', 'OfficeMax Suprimentos'],
+            },
+          ],
+        },
+      ],
+      'Fiscal': [
+        {
+          title: 'Certificados Digitais e-CNPJ A1 + Token A3 para Emissão Fiscal',
+          desc: 'Renovação anual de certificados digitais ICP-Brasil para emissão de NF-e, NFS-e e obrigações SPED.',
+          reason: 'Vencimento próximo dos certificados atuais com risco de paralisação do faturamento.',
+          requester: 'Mariana Duarte Ramos',
+          priority: 'urgente',
+          project: 'Manutenção/Engenharia',
+          items: [
+            {
+              name: 'Certificado Digital e-CNPJ A1 (Validade 12 meses)',
+              description: 'Emissão ICP-Brasil com validação por videoconferência e instalação assistida',
+              quantity: 2,
+              unit: 'certificados',
+              linkUrl: 'https://serasa.certificadodigital.com.br/ecnpj/a1/',
+              baseUnitPrice: 315.0,
+              shippingCost: 0,
+              suppliers: ['Serasa Experian Certificação', 'Certisign Autoridade Certificadora', 'Soluti Certificação Digital'],
+            },
+            {
+              name: 'Token Criptográfico USB e-CPF A3',
+              description: 'Dispositivo USB homologado ICP-Brasil para procurações na Receita Federal',
+              quantity: 2,
+              unit: 'unidades',
+              linkUrl: 'https://www.certisign.com.br/certificado-digital/ecpf/a3',
+              baseUnitPrice: 245.0,
+              shippingCost: 28.0,
+              suppliers: ['Certisign Autoridade Certificadora', 'Serasa Experian Certificação', 'Soluti Certificação Digital'],
+            },
+          ],
+        },
+      ],
+      'RH': [
+        {
+          title: 'Kits de Onboarding e Crachás de Identificação Corporativa',
+          desc: 'Mochilas personalizadas, garrafas térmicas e insumos para impressão de crachás de novos colaboradores.',
+          reason: 'Integração da nova turma de técnicos e analistas prevista para este mês.',
+          requester: 'Beatriz Lima',
+          priority: 'media',
+          project: 'TIM',
+          items: [
+            {
+              name: 'Kit Boas-Vindas Corporativo (Mochila + Garrafa + Caderno)',
+              description: 'Kit completo personalizado com gravação da marca corporativa',
+              quantity: 20,
+              unit: 'kits',
+              linkUrl: 'https://www.kalunga.com.br/busca/kit-corporativo-onboarding',
+              baseUnitPrice: 138.0,
+              shippingCost: 75.0,
+              suppliers: ['Premium Brindes Corporativos', 'BrindeTech Personalizados', 'Kalunga B2B'],
+            },
+            {
+              name: 'Cartões PVC Branco CR80 + Cordão Personalizado',
+              description: 'Pacote com 100 cartões PVC para impressora térmica de crachás',
+              quantity: 2,
+              unit: 'pacotes',
+              linkUrl: 'https://www.mercadolivre.com.br/cartao-pvc-cr80-cracha-100-unidades',
+              baseUnitPrice: 185.0,
+              shippingCost: 30.0,
+              suppliers: ['IDCard Soluções em Acesso', 'Premium Brindes Corporativos', 'Kalunga B2B'],
+            },
+          ],
+        },
+      ],
+      'EHS': [
+        {
+          title: 'Lote de EPIs: Luvas Antiestáticas ESD, Óculos e Abafadores 3M',
+          desc: 'Reposição de equipamentos de proteção individual com Certificado de Aprovação (CA) vigente.',
+          reason: 'Cumprimento obrigatório da NR-06 e reposição do estoque de segurança das linhas operacionais.',
+          requester: 'Camila Rocha',
+          priority: 'alta',
+          project: 'Alloha',
+          items: [
+            {
+              name: 'Protetor Auditivo tipo Concha 3M Peltor 23dB',
+              description: 'Abafador circum-auricular com haste acolchoada e CA válido',
+              quantity: 25,
+              unit: 'unidades',
+              linkUrl: 'https://www.3m.com.br/3M/pt_BR/p/c/epi/protecao-auditiva/',
+              baseUnitPrice: 64.0,
+              shippingCost: 48.0,
+              suppliers: ['EPI Seguro Industrial Ltda', 'Segurança Total Distribuidora', '3M Parceiro Autorizado'],
+            },
+            {
+              name: 'Óculos de Proteção Incolor Antiembaçante',
+              description: 'Lente em policarbonato com tratamento antirrisco e proteção UV',
+              quantity: 40,
+              unit: 'unidades',
+              linkUrl: 'https://www.3m.com.br/3M/pt_BR/p/c/epi/protecao-ocular/',
+              baseUnitPrice: 19.5,
+              shippingCost: 22.0,
+              suppliers: ['EPI Seguro Industrial Ltda', 'Segurança Total Distribuidora', 'ProtegeMax EPIs'],
+            },
+          ],
+        },
+      ],
+      'Manutenção': [
+        {
+          title: 'Kit de Chaves Isoladas VDE 1000V e Multímetro Fluke 179 True-RMS',
+          desc: 'Conjunto de chaves de fenda e phillips com isolamento 1000V conforme norma NR-10 e multímetro digital True-RMS com calibração RBC.',
+          reason: 'Substituição das ferramentas elétricas manuais desgastadas e atendimento obrigatório às normas de segurança NR-10.',
+          requester: 'Felipe Santana',
+          priority: 'alta',
+          project: 'Manutenção/Engenharia',
+          items: [
+            {
+              name: 'Multímetro Digital Fluke 179 True-RMS',
+              description: 'Multímetro com pontas de prova, termopar e certificado de calibração',
+              quantity: 2,
+              unit: 'unidades',
+              linkUrl: 'https://www.fluke.com/pt-br/produto/teste-eletrico/multimetros-digitais/fluke-179',
+              baseUnitPrice: 2450.0,
+              shippingCost: 65.0,
+              suppliers: ['Instrutemp Instrumentação Ltda', 'Fluke Distribuidora Oficial', 'Loja do Mecânico Corporativo'],
+            },
+            {
+              name: 'Jogo de Chaves Isoladas VDE 1000V Gedore',
+              description: 'Fenda e Phillips isoladas até 1000V conforme norma NR-10',
+              quantity: 2,
+              unit: 'jogos',
+              linkUrl: 'https://www.lojadomecanico.com.br/jogo-chaves-isoladas-1000v-gedore',
+              baseUnitPrice: 389.0,
+              shippingCost: 30.0,
+              suppliers: ['Loja do Mecânico Corporativo', 'Gedore Industrial Distribuidora', 'Ferramentas Brasil B2B'],
+            },
+          ],
+        },
+      ],
+      'Engenharia': [
+        {
+          title: 'Estação de Retrabalho SMD Digital e Microscópio Trinocular',
+          desc: 'Equipamentos de bancada de precisão para diagnóstico e retrabalho de placas eletrônicas de alta densidade.',
+          reason: 'Aumento de capacidade técnica do laboratório de engenharia de testes.',
+          requester: 'Patrícia Albuquerque',
+          priority: 'alta',
+          project: 'Manutenção/Engenharia',
+          items: [
+            {
+              name: 'Estação de Solda e Retrabalho SMD Digital Hikari',
+              description: 'Controle digital de temperatura e fluxo de ar com proteção ESD',
+              quantity: 2,
+              unit: 'unidades',
+              linkUrl: 'https://www.usinainfo.com.br/estacao-de-solda-e-retrabalho',
+              baseUnitPrice: 1390.0,
+              shippingCost: 70.0,
+              suppliers: ['Usinainfo Eletrônica Ltda', 'Farnell NewTech Brasil', 'LabEquip Engenharia'],
+            },
+            {
+              name: 'Microscópio Estéreo Trinocular 7x-45x com Iluminador LED',
+              description: 'Base articulada com suporte para câmera HDMI de inspeção',
+              quantity: 1,
+              unit: 'unidade',
+              linkUrl: 'https://www.mercadolivre.com.br/microscopio-trinocular-bancada-eletronica',
+              baseUnitPrice: 2680.0,
+              shippingCost: 95.0,
+              suppliers: ['LabEquip Engenharia', 'Usinainfo Eletrônica Ltda', 'OpticTech Instrumentos'],
+            },
+          ],
+        },
+      ],
+      'TI': [
+        {
+          title: 'Cabos Patch Cord Cat6 2.5m e Switch Gigabit 24 Portas Gerenciável',
+          desc: 'Pacote com 50 patch cords Cat6 certificados e switch rack 1U gerenciável para expansão da sala técnica.',
+          reason: 'Reestruturação de cabeamento e aumento de pontos de rede para novas bancadas.',
+          requester: 'Guilherme Santos',
+          priority: 'alta',
+          project: 'Cielo',
+          items: [
+            {
+              name: 'Patch Cord Furukawa Cat6 2.5m Azul',
+              description: 'Cabo de rede certificado 100% cobre com capa protetora',
+              quantity: 50,
+              unit: 'unidades',
+              linkUrl: 'https://www.kabum.com.br/busca/patch-cord-furukawa-cat6-2-5m',
+              baseUnitPrice: 24.9,
+              shippingCost: 35.0,
+              suppliers: ['TecnoSupply Distribuidora Ltda', 'KaBuM! Empresas', 'NetworkPro Infraestrutura'],
+            },
+            {
+              name: 'Switch Gigabit 24 Portas PoE Gerenciável',
+              description: 'Switch rack 19" 1U com suporte VLAN, QoS e 4 portas SFP',
+              quantity: 1,
+              unit: 'unidade',
+              linkUrl: 'https://www.kabum.com.br/busca/switch-24-portas-gigabit-poe-gerenciavel',
+              baseUnitPrice: 2690.0,
+              shippingCost: 50.0,
+              suppliers: ['TecnoSupply Distribuidora Ltda', 'NetworkPro Infraestrutura', 'Cisco & Redes Brasil'],
+            },
+          ],
+        },
+      ],
+      'Administrativo': [
+        {
+          title: 'Caixas de Papel A4 Chamex e Toners Originais para Impressoras',
+          desc: 'Reposição mensal de suprimentos de escritório e impressão para departamentos administrativos.',
+          reason: 'Nível mínimo de estoque atingido no almoxarifado administrativo.',
+          requester: 'Helena Matos',
+          priority: 'media',
+          project: 'Manutenção/Engenharia',
+          items: [
+            {
+              name: 'Papel Sulfite A4 75g Chamex (Caixa com 10 resmas)',
+              description: 'Papel alcalino branco 500 folhas por resma (5.000 folhas por caixa)',
+              quantity: 10,
+              unit: 'caixas',
+              linkUrl: 'https://www.kalunga.com.br/prod/papel-sulfite-a4-75g-chamex-caixa-10-resmas',
+              baseUnitPrice: 249.0,
+              shippingCost: 60.0,
+              suppliers: ['Kalunga B2B', 'Papelaria Central Corporativa', 'OfficeMax Suprimentos'],
+            },
+            {
+              name: 'Cartucho de Toner Preto Alto Rendimento Original',
+              description: 'Rendimento estimado de 8.000 páginas para multifuncional laser',
+              quantity: 4,
+              unit: 'unidades',
+              linkUrl: 'https://www.kalunga.com.br/busca/toner-original-alto-rendimento',
+              baseUnitPrice: 395.0,
+              shippingCost: 25.0,
+              suppliers: ['Kalunga B2B', 'PrintSupply Distribuidora', 'OfficeMax Suprimentos'],
+            },
+          ],
+        },
+      ],
+      'Diretor': [
+        {
+          title: 'Kit Videoconferência 4K Logitech Rally Bar para Sala da Diretoria',
+          desc: 'Barra de vídeo all-in-one 4K com microfones beamforming e áudio cristalino para reuniões executivas.',
+          reason: 'Modernização da sala de reuniões da diretoria para chamadas com clientes globais.',
+          requester: 'Assessoria da Diretoria',
+          priority: 'alta',
+          project: 'VIVO',
+          items: [
+            {
+              name: 'Logitech Rally Bar 4K All-in-One Videoconferência',
+              description: 'Câmera PTZ motorizada 4K com enquadramento inteligente e microfones integrados',
+              quantity: 1,
+              unit: 'conjunto',
+              linkUrl: 'https://www.logitech.com/pt-br/products/video-conferencing/room-solutions/rallybar.html',
+              baseUnitPrice: 18900.0,
+              shippingCost: 120.0,
+              suppliers: ['AV Solutions Corporativo Ltda', 'TecnoSupply Distribuidora Ltda', 'Dell & Colaboração B2B'],
+            },
+          ],
+        },
+      ],
     };
 
-    const sample = sampleBySector[sector] || {
-      title: `Solicitação Operacional de Materiais - ${sector}`,
-      desc: `Itens de reposição e ferramentas necessários para a rotina operacional do setor de ${sector}.`,
-      reason: `Necessidade operacional imediata reportada pela equipe de ${sector}.`,
-      requester: `Colaborador de ${sector}`,
-      items: [
-        { id: `it-gen-${Date.now()}-1`, name: `Material Operacional de ${sector}`, description: `Insumos padrão para o setor de ${sector}`, quantity: 5, unit: 'unidades' }
-      ]
-    };
+    const sectorTemplates = sampleCatalog[sector];
+    const sample: SampleTemplate = sectorTemplates
+      ? sectorTemplates[existingInSectorCount % sectorTemplates.length]
+      : {
+          title: `Solicitação Operacional de Materiais - ${sector}`,
+          desc: `Itens de reposição e suprimentos necessários para a rotina operacional do setor de ${sector}.`,
+          reason: `Necessidade operacional imediata reportada pela equipe de ${sector}.`,
+          requester: `Colaborador de ${sector}`,
+          priority: 'alta',
+          project: 'Manutenção/Engenharia',
+          items: [
+            {
+              name: `Kit de Suprimentos Operacionais (${sector})`,
+              description: `Insumos técnicos padrão para suporte às atividades do setor de ${sector}`,
+              quantity: 5,
+              unit: 'unidades',
+              linkUrl: 'https://www.kalunga.com.br/busca/suprimentos-corporativos',
+              baseUnitPrice: 320.0,
+              shippingCost: 40.0,
+              suppliers: ['Suprimentos Industriais Paulista', 'Kalunga B2B', 'Distribuidora Nacional Ltda'],
+            },
+          ],
+        };
+
+    // Constrói itens com linkUrl e 3 cotações simuladas (vencedora + 2 concorrentes)
+    const builtItems: RequestItem[] = sample.items.map((def, idx) => {
+      const itemId = `it-${sector.toLowerCase().replace(/[^a-z0-9]/g, '')}-${ts}-${idx + 1}`;
+      const unit1 = Number(def.baseUnitPrice.toFixed(2));
+      const ship1 = Number(def.shippingCost.toFixed(2));
+      const total1 = Number((unit1 * def.quantity + ship1).toFixed(2));
+
+      const unit2 = Number((def.baseUnitPrice * 1.07).toFixed(2));
+      const ship2 = Number((def.shippingCost * 0.8).toFixed(2));
+      const total2 = Number((unit2 * def.quantity + ship2).toFixed(2));
+
+      const unit3 = Number((def.baseUnitPrice * 1.14).toFixed(2));
+      const ship3 = 0;
+      const total3 = Number((unit3 * def.quantity + ship3).toFixed(2));
+
+      const itemQuotes: ProductQuote[] = [
+        {
+          id: `q-${ts}-${idx + 1}-1`,
+          itemId,
+          supplier: def.suppliers[0],
+          unitPrice: unit1,
+          shippingCost: ship1,
+          totalPrice: total1,
+          paymentMethod: 'Boleto faturado',
+          paymentTerms: 'Boleto 30 dias',
+          deliveryDeadline: '5 dias úteis',
+          notes: 'Melhor custo-benefício (cotação simulada DEV).',
+          selected: true,
+          createdAt: now,
+        },
+        {
+          id: `q-${ts}-${idx + 1}-2`,
+          itemId,
+          supplier: def.suppliers[1],
+          unitPrice: unit2,
+          shippingCost: ship2,
+          totalPrice: total2,
+          paymentMethod: 'PIX',
+          paymentTerms: 'À vista',
+          deliveryDeadline: '3 dias úteis',
+          notes: 'Entrega mais rápida com valor intermediário.',
+          selected: false,
+          createdAt: now,
+        },
+        {
+          id: `q-${ts}-${idx + 1}-3`,
+          itemId,
+          supplier: def.suppliers[2],
+          unitPrice: unit3,
+          shippingCost: ship3,
+          totalPrice: total3,
+          paymentMethod: 'Cartão de crédito',
+          paymentTerms: '3x sem juros',
+          deliveryDeadline: '7 dias úteis',
+          notes: 'Frete grátis, porém preço unitário mais alto.',
+          selected: false,
+          createdAt: now,
+        },
+      ];
+
+      return {
+        id: itemId,
+        name: def.name,
+        description: def.description,
+        quantity: def.quantity,
+        unit: def.unit,
+        linkUrl: def.linkUrl,
+        quotes: itemQuotes,
+      };
+    });
+
+    const totalQty = builtItems.reduce((acc, it) => acc + it.quantity, 0);
+    const winningQuotes = builtItems
+      .map(it => it.quotes?.find(q => q.selected) || it.quotes?.[0])
+      .filter((q): q is ProductQuote => Boolean(q));
+
+    const totalShipping = Number(
+      winningQuotes.reduce((acc, q) => acc + (q.shippingCost || 0), 0).toFixed(2)
+    );
+    const totalPrice = Number(
+      winningQuotes.reduce((acc, q) => acc + (q.totalPrice || 0), 0).toFixed(2)
+    );
+    const primaryWinning = winningQuotes[0];
+    const aggregatedUnitPrice =
+      builtItems.length === 1 && primaryWinning
+        ? primaryWinning.unitPrice
+        : totalQty > 0
+          ? Number(((totalPrice - totalShipping) / totalQty).toFixed(2))
+          : 0;
 
     const newRequest: PurchaseRequest = {
-      id: `req-test-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+      id: `req-test-${ts}-${Math.random().toString(36).substr(2, 4)}`,
       code,
       title: sample.title,
       description: sample.desc,
       reason: sample.reason,
-      quantity: sample.items.reduce((acc, it) => acc + it.quantity, 0),
-      unit: 'itens',
-      priority: 'alta',
-      linkUrl: '',
-      project: 'Manutenção/Engenharia',
-      items: sample.items,
+      quantity: totalQty,
+      unit: builtItems.length === 1 ? builtItems[0].unit : 'itens',
+      priority: sample.priority,
+      linkUrl: builtItems[0]?.linkUrl || '',
+      project: sample.project,
+      items: builtItems,
       requesterId: `user-colab-${sector.toLowerCase()}-test`,
       requesterName: sample.requester,
       sector,
@@ -1134,6 +1583,15 @@ export const storage = {
       updatedAt: now,
       managerApprovalStatus: 'pendente',
       purchaseStatus: 'aguardando_aprovacao_gestor',
+      supplier: primaryWinning?.supplier,
+      unitPrice: aggregatedUnitPrice,
+      shippingCost: totalShipping,
+      totalPrice,
+      paymentMethod: primaryWinning?.paymentMethod,
+      paymentTerms: primaryWinning?.paymentTerms,
+      deliveryDeadline: primaryWinning?.deliveryDeadline,
+      quotes: builtItems.length === 1 ? builtItems[0].quotes : winningQuotes,
+      purchasingNotes: 'Valores e cotações pré-simulados pelo Modo DEV para teste completo do fluxo.',
     };
 
     const updated = [newRequest, ...all];

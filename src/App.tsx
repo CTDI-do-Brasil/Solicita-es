@@ -704,7 +704,7 @@ export default function App() {
                       <button
                         onClick={handleGenerateTestRequest}
                         className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                        title="Gera instantaneamente uma solicitação pendente para testar o fluxo do setor"
+                        title="Gera instantaneamente uma solicitação pendente com links de referência, valores e cotações simuladas"
                       >
                         <Sparkles className="w-4 h-4 text-slate-950" />
                         <span>+ Gerar Pendente (DEV)</span>
