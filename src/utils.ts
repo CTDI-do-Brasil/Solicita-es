@@ -164,13 +164,13 @@ export function getLatestRequestStatusInfo(req: PurchaseRequest): {
   // 2. Manager approval stage
   if (req.managerApprovalStatus === 'pendente') {
     return {
-      label: 'Aguardando Aprovação do Gerente',
+      label: 'Aguardando Aprovação do Gestor',
       badgeClass: 'bg-amber-50 text-amber-800 border-amber-200 font-semibold',
     };
   }
   if (req.managerApprovalStatus === 'reprovado') {
     return {
-      label: 'Reprovado pelo Gerente',
+      label: 'Reprovado pelo Gestor',
       badgeClass: 'bg-rose-50 text-rose-800 border-rose-200 font-semibold',
     };
   }

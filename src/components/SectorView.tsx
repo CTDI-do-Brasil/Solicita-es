@@ -5,6 +5,7 @@ import {
   formatCurrency, 
   formatDate, 
   getPurchaseStatusInfo, 
+  getLatestRequestStatusInfo,
   getManagerApprovalInfo, 
   getSectorColor,
   getProjectColor,
@@ -593,6 +594,7 @@ export const SectorView: React.FC<SectorViewProps> = ({
                 const statusInfo = getPurchaseStatusInfo(req.purchaseStatus);
                 const approvalInfo = getManagerApprovalInfo(req.managerApprovalStatus);
                 const releaseInfo = getRequestPurchaseReleaseInfo(req);
+                const latestStatus = getLatestRequestStatusInfo(req);
                 const hasPrice = req.totalPrice !== undefined && req.totalPrice > 0;
                 const delayInfo = getRequestDelayInfo(req);
 
@@ -698,11 +700,8 @@ export const SectorView: React.FC<SectorViewProps> = ({
                       {/* Right: Value Reflected by Compras + Action */}
                       <div className="flex items-center justify-between lg:justify-end gap-6 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100">
                         
-                        {/* THE REFLECTED PURCHASE PRICE */}
+                        {/* THE REFLECTED PURCHASE PRICE OR CURRENT STATUS */}
                         <div className="text-left lg:text-right">
-                          <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 block">
-                            Valor Gasto (Compras)
-                          </span>
                           {hasPrice ? (
                             <div>
                               <span className="text-lg font-extrabold text-emerald-800 tracking-tight">
@@ -713,9 +712,13 @@ export const SectorView: React.FC<SectorViewProps> = ({
                               </span>
                             </div>
                           ) : (
-                            <div className="text-xs font-medium text-amber-700 bg-amber-50 px-2 py-1 rounded border border-amber-200 flex items-center gap-1 mt-0.5">
-                              <Clock className="w-3 h-3" />
-                              <span>Aguardando compras</span>
+                            <div className={`text-xs px-2.5 py-1 rounded border flex items-center gap-1.5 ${latestStatus.badgeClass}`}>
+                              {req.managerApprovalStatus === 'reprovado' || req.purchaseStatus === 'cancelado' || req.purchaseStatus === 'reprovado_aprovadores' ? (
+                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span>{latestStatus.label}</span>
                             </div>
                           )}
                         </div>
