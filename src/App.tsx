@@ -381,8 +381,34 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simulatedSector, requestsVersion]);
 
+  const waitingQuoteForDev = useMemo(() => {
+    const all = storage.getAllRequests();
+    return all.filter(
+      r =>
+        r.managerApprovalStatus === 'aprovado' &&
+        (r.purchaseStatus === 'recebido_em_compras' || r.purchaseStatus === 'em_cotacao')
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestsVersion]);
+
   const handleGenerateTestRequest = () => {
     storage.createPendingTestRequest(simulatedSector);
+    setRequestsVersion(v => v + 1);
+  };
+
+  const handleSimulateQuotesToApprovers = () => {
+    const buyerLabel = effectiveUser?.name || currentUser?.name || 'Central de Compras (DEV)';
+    if (waitingQuoteForDev.length > 0) {
+      storage.simulateQuotesAndSendToApprovers(waitingQuoteForDev[0].id, buyerLabel, 'Fernando');
+    } else {
+      storage.createApproverTestRequest('Fernando');
+    }
+    setRequestsVersion(v => v + 1);
+  };
+
+  const handleGenerateApproverTestRequest = () => {
+    const target: ApproverName = simulatedApprover === 'todos' ? 'Fernando' : simulatedApprover;
+    storage.createApproverTestRequest(target);
     setRequestsVersion(v => v + 1);
   };
 
@@ -524,6 +550,24 @@ export default function App() {
                     </div>
 
                     <button
+                      type="button"
+                      onClick={handleSimulateQuotesToApprovers}
+                      className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                      title={
+                        waitingQuoteForDev.length > 0
+                          ? `Preenche 3 cotações e valores simulados em ${waitingQuoteForDev[0].code} e envia para os Aprovadores Finais`
+                          : 'Gera um pedido já cotado com valores simulados e envia para os Aprovadores Finais'
+                      }
+                    >
+                      <Sparkles className="w-4 h-4 text-slate-950" />
+                      <span>
+                        {waitingQuoteForDev.length > 0
+                          ? `Simular Cotações ➔ Aprovadores (${waitingQuoteForDev[0].code})`
+                          : '+ Simular Pedido Cotado ➔ Aprovadores'}
+                      </span>
+                    </button>
+
+                    <button
                       onClick={() => handleSelectMasterViewMode('console')}
                       className="px-3 py-2 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
@@ -594,6 +638,18 @@ export default function App() {
                         </button>
                       ))}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={handleGenerateApproverTestRequest}
+                      className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                      title="Gera uma solicitação completa com links de referência, 3 cotações e valores simulados diretamente na fila dos aprovadores finais"
+                    >
+                      <Sparkles className="w-4 h-4 text-slate-950" />
+                      <span>
+                        + Gerar Pedido c/ Valores ({simulatedApprover === 'todos' ? '1º Fernando' : simulatedApprover})
+                      </span>
+                    </button>
 
                     <button
                       onClick={() => handleSelectMasterViewMode('console')}
@@ -704,7 +760,7 @@ export default function App() {
                       <button
                         onClick={handleGenerateTestRequest}
                         className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                        title="Gera instantaneamente uma solicitação pendente com links de referência, valores e cotações simuladas"
+                        title="Gera uma solicitação pendente do gestor com links de referência (sem valores, aguardando Compras cotar)"
                       >
                         <Sparkles className="w-4 h-4 text-slate-950" />
                         <span>+ Gerar Pendente (DEV)</span>

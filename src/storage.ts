@@ -1,4 +1,4 @@
-import { User, UserRole, PurchaseRequest, SectorType, ProjectType, ALL_PROJECTS, PurchaseOrderStatus, AppVersionRelease, VersionReviewer, ApproverName, ProductQuote, RequestItem, InvoiceAttachment } from './types';
+import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, ProductQuote, RequestItem, InvoiceAttachment } from './types';
 import { INITIAL_USERS, INITIAL_REQUESTS, MASTER_USER, DEMO_USERS, DEMO_REQUESTS } from './mockData';
 import { api } from './services/api';
 import { isLocalEnvironment } from './utils';
@@ -1474,95 +1474,18 @@ export const storage = {
           ],
         };
 
-    // Constrói itens com linkUrl e 3 cotações simuladas (vencedora + 2 concorrentes)
-    const builtItems: RequestItem[] = sample.items.map((def, idx) => {
-      const itemId = `it-${sector.toLowerCase().replace(/[^a-z0-9]/g, '')}-${ts}-${idx + 1}`;
-      const unit1 = Number(def.baseUnitPrice.toFixed(2));
-      const ship1 = Number(def.shippingCost.toFixed(2));
-      const total1 = Number((unit1 * def.quantity + ship1).toFixed(2));
-
-      const unit2 = Number((def.baseUnitPrice * 1.07).toFixed(2));
-      const ship2 = Number((def.shippingCost * 0.8).toFixed(2));
-      const total2 = Number((unit2 * def.quantity + ship2).toFixed(2));
-
-      const unit3 = Number((def.baseUnitPrice * 1.14).toFixed(2));
-      const ship3 = 0;
-      const total3 = Number((unit3 * def.quantity + ship3).toFixed(2));
-
-      const itemQuotes: ProductQuote[] = [
-        {
-          id: `q-${ts}-${idx + 1}-1`,
-          itemId,
-          supplier: def.suppliers[0],
-          unitPrice: unit1,
-          shippingCost: ship1,
-          totalPrice: total1,
-          paymentMethod: 'Boleto faturado',
-          paymentTerms: 'Boleto 30 dias',
-          deliveryDeadline: '5 dias úteis',
-          notes: 'Melhor custo-benefício (cotação simulada DEV).',
-          selected: true,
-          createdAt: now,
-        },
-        {
-          id: `q-${ts}-${idx + 1}-2`,
-          itemId,
-          supplier: def.suppliers[1],
-          unitPrice: unit2,
-          shippingCost: ship2,
-          totalPrice: total2,
-          paymentMethod: 'PIX',
-          paymentTerms: 'À vista',
-          deliveryDeadline: '3 dias úteis',
-          notes: 'Entrega mais rápida com valor intermediário.',
-          selected: false,
-          createdAt: now,
-        },
-        {
-          id: `q-${ts}-${idx + 1}-3`,
-          itemId,
-          supplier: def.suppliers[2],
-          unitPrice: unit3,
-          shippingCost: ship3,
-          totalPrice: total3,
-          paymentMethod: 'Cartão de crédito',
-          paymentTerms: '3x sem juros',
-          deliveryDeadline: '7 dias úteis',
-          notes: 'Frete grátis, porém preço unitário mais alto.',
-          selected: false,
-          createdAt: now,
-        },
-      ];
-
-      return {
-        id: itemId,
-        name: def.name,
-        description: def.description,
-        quantity: def.quantity,
-        unit: def.unit,
-        linkUrl: def.linkUrl,
-        quotes: itemQuotes,
-      };
-    });
+    // Na etapa inicial (Aguardando Gestor), a solicitação nasce apenas com os itens e links de referência,
+    // sem valores nem cotações (que só são preenchidos por Compras para os Aprovadores Finais).
+    const builtItems: RequestItem[] = sample.items.map((def, idx) => ({
+      id: `it-${sector.toLowerCase().replace(/[^a-z0-9]/g, '')}-${ts}-${idx + 1}`,
+      name: def.name,
+      description: def.description,
+      quantity: def.quantity,
+      unit: def.unit,
+      linkUrl: def.linkUrl,
+    }));
 
     const totalQty = builtItems.reduce((acc, it) => acc + it.quantity, 0);
-    const winningQuotes = builtItems
-      .map(it => it.quotes?.find(q => q.selected) || it.quotes?.[0])
-      .filter((q): q is ProductQuote => Boolean(q));
-
-    const totalShipping = Number(
-      winningQuotes.reduce((acc, q) => acc + (q.shippingCost || 0), 0).toFixed(2)
-    );
-    const totalPrice = Number(
-      winningQuotes.reduce((acc, q) => acc + (q.totalPrice || 0), 0).toFixed(2)
-    );
-    const primaryWinning = winningQuotes[0];
-    const aggregatedUnitPrice =
-      builtItems.length === 1 && primaryWinning
-        ? primaryWinning.unitPrice
-        : totalQty > 0
-          ? Number(((totalPrice - totalShipping) / totalQty).toFixed(2))
-          : 0;
 
     const newRequest: PurchaseRequest = {
       id: `req-test-${ts}-${Math.random().toString(36).substr(2, 4)}`,
@@ -1583,6 +1506,214 @@ export const storage = {
       updatedAt: now,
       managerApprovalStatus: 'pendente',
       purchaseStatus: 'aguardando_aprovacao_gestor',
+    };
+
+    const updated = [newRequest, ...all];
+    this.saveRequests(updated);
+    api.createRequest(newRequest).catch(() => {});
+    return newRequest;
+  },
+
+  /**
+   * Modo DEV: Simula 3 cotações com valores realistas em uma solicitação já aprovada pelo gestor
+   * e encaminha diretamente para a esteira de Aprovadores Finais (1º Fernando -> 2º Eduardo -> 3º Luiz).
+   */
+  simulateQuotesAndSendToApprovers(
+    requestId: string,
+    buyerName: string = 'Central de Compras (Simulação DEV)',
+    targetApprover: ApproverName = 'Fernando'
+  ): PurchaseRequest | null {
+    const all = this.getAllRequests();
+    const index = all.findIndex(r => r.id === requestId);
+    if (index === -1) return null;
+
+    const req = all[index];
+    const ts = Date.now();
+    const now = new Date().toISOString();
+
+    const priceHints: Array<{ match: RegExp; unit: number; ship: number; suppliers: [string, string, string] }> = [
+      { match: /sensor/i, unit: 285, ship: 45, suppliers: ['Automação Industrial Paulista Ltda', 'Elétrica & Sensores Brasil', 'TechControl Distribuidora'] },
+      { match: /parafusadeira/i, unit: 640, ship: 60, suppliers: ['Loja do Mecânico Corporativo', 'Ferramentas Sul Industrial', 'PneumaTech Suprimentos'] },
+      { match: /mangueira/i, unit: 78.5, ship: 25, suppliers: ['Loja do Mecânico Corporativo', 'Ferramentas Sul Industrial', 'PneumaTech Suprimentos'] },
+      { match: /concilia|licen/i, unit: 1450, ship: 0, suppliers: ['FinTech Soluções Corporativas Ltda', 'ERP Cloud Brasil S.A.', 'Controller Soft Sistemas'] },
+      { match: /monitor/i, unit: 1290, ship: 55, suppliers: ['KaBuM! Empresas', 'Dell & Periféricos Corporativos', 'Kalunga B2B'] },
+      { match: /calculadora|hp 12c/i, unit: 420, ship: 20, suppliers: ['Kalunga B2B', 'KaBuM! Empresas', 'OfficeMax Suprimentos'] },
+      { match: /certificado|e-cnpj/i, unit: 315, ship: 0, suppliers: ['Serasa Experian Certificação', 'Certisign Autoridade Certificadora', 'Soluti Certificação Digital'] },
+      { match: /token|e-cpf/i, unit: 245, ship: 28, suppliers: ['Certisign Autoridade Certificadora', 'Serasa Experian Certificação', 'Soluti Certificação Digital'] },
+      { match: /onboarding|boas-vindas|mochila/i, unit: 138, ship: 75, suppliers: ['Premium Brindes Corporativos', 'BrindeTech Personalizados', 'Kalunga B2B'] },
+      { match: /crach|pvc/i, unit: 185, ship: 30, suppliers: ['IDCard Soluções em Acesso', 'Premium Brindes Corporativos', 'Kalunga B2B'] },
+      { match: /protetor|abafador/i, unit: 64, ship: 48, suppliers: ['EPI Seguro Industrial Ltda', 'Segurança Total Distribuidora', '3M Parceiro Autorizado'] },
+      { match: /óculos|oculos/i, unit: 19.5, ship: 22, suppliers: ['EPI Seguro Industrial Ltda', 'Segurança Total Distribuidora', 'ProtegeMax EPIs'] },
+      { match: /mult[ií]metro|fluke/i, unit: 2450, ship: 65, suppliers: ['Instrutemp Instrumentação Ltda', 'Fluke Distribuidora Oficial', 'Loja do Mecânico Corporativo'] },
+      { match: /chave|gedore|vde/i, unit: 389, ship: 30, suppliers: ['Loja do Mecânico Corporativo', 'Gedore Industrial Distribuidora', 'Ferramentas Brasil B2B'] },
+      { match: /esta[cç][aã]o|solda|smd/i, unit: 1390, ship: 70, suppliers: ['Usinainfo Eletrônica Ltda', 'Farnell NewTech Brasil', 'LabEquip Engenharia'] },
+      { match: /microsc[oó]pio/i, unit: 2680, ship: 95, suppliers: ['LabEquip Engenharia', 'Usinainfo Eletrônica Ltda', 'OpticTech Instrumentos'] },
+      { match: /patch cord|cabo/i, unit: 24.9, ship: 35, suppliers: ['TecnoSupply Distribuidora Ltda', 'KaBuM! Empresas', 'NetworkPro Infraestrutura'] },
+      { match: /switch/i, unit: 2690, ship: 50, suppliers: ['TecnoSupply Distribuidora Ltda', 'NetworkPro Infraestrutura', 'Cisco & Redes Brasil'] },
+      { match: /papel|sulfite|chamex/i, unit: 249, ship: 60, suppliers: ['Kalunga B2B', 'Papelaria Central Corporativa', 'OfficeMax Suprimentos'] },
+      { match: /toner/i, unit: 395, ship: 25, suppliers: ['Kalunga B2B', 'PrintSupply Distribuidora', 'OfficeMax Suprimentos'] },
+      { match: /videoconfer|rally|logitech/i, unit: 18900, ship: 120, suppliers: ['AV Solutions Corporativo Ltda', 'TecnoSupply Distribuidora Ltda', 'Dell & Colaboração B2B'] },
+    ];
+
+    const sourceItems: RequestItem[] =
+      req.items && req.items.length > 0
+        ? req.items
+        : [
+            {
+              id: `it-legacy-${ts}-1`,
+              name: req.title,
+              description: req.description,
+              quantity: req.quantity || 1,
+              unit: req.unit || 'unidades',
+              linkUrl: req.linkUrl || 'https://www.kalunga.com.br/busca/suprimentos-corporativos',
+            },
+          ];
+
+    const quotedItems: RequestItem[] = sourceItems.map((it, idx) => {
+      const hint = priceHints.find(h => h.match.test(it.name) || h.match.test(it.description));
+      const baseUnit = hint ? hint.unit : 320 + idx * 95;
+      const baseShip = hint ? hint.ship : 45;
+      const suppliers: [string, string, string] = hint
+        ? hint.suppliers
+        : ['Suprimentos Industriais Paulista', 'Kalunga B2B', 'Distribuidora Nacional Ltda'];
+
+      const qty = Math.max(1, Number(it.quantity) || 1);
+      const unit1 = Number(baseUnit.toFixed(2));
+      const ship1 = Number(baseShip.toFixed(2));
+      const total1 = Number((unit1 * qty + ship1).toFixed(2));
+
+      const unit2 = Number((baseUnit * 1.07).toFixed(2));
+      const ship2 = Number((baseShip * 0.8).toFixed(2));
+      const total2 = Number((unit2 * qty + ship2).toFixed(2));
+
+      const unit3 = Number((baseUnit * 1.14).toFixed(2));
+      const ship3 = 0;
+      const total3 = Number((unit3 * qty + ship3).toFixed(2));
+
+      const itemQuotes: ProductQuote[] = [
+        {
+          id: `q-${ts}-${idx + 1}-1`,
+          itemId: it.id,
+          supplier: suppliers[0],
+          unitPrice: unit1,
+          shippingCost: ship1,
+          totalPrice: total1,
+          paymentMethod: 'Boleto faturado',
+          paymentTerms: 'Boleto 30 dias',
+          deliveryDeadline: '5 dias úteis',
+          notes: 'Melhor custo-benefício (cotação simulada DEV).',
+          selected: true,
+          createdAt: now,
+        },
+        {
+          id: `q-${ts}-${idx + 1}-2`,
+          itemId: it.id,
+          supplier: suppliers[1],
+          unitPrice: unit2,
+          shippingCost: ship2,
+          totalPrice: total2,
+          paymentMethod: 'PIX',
+          paymentTerms: 'À vista',
+          deliveryDeadline: '3 dias úteis',
+          notes: 'Entrega mais rápida com valor intermediário.',
+          selected: false,
+          createdAt: now,
+        },
+        {
+          id: `q-${ts}-${idx + 1}-3`,
+          itemId: it.id,
+          supplier: suppliers[2],
+          unitPrice: unit3,
+          shippingCost: ship3,
+          totalPrice: total3,
+          paymentMethod: 'Cartão de crédito',
+          paymentTerms: '3x sem juros',
+          deliveryDeadline: '7 dias úteis',
+          notes: 'Frete grátis, porém preço unitário mais alto.',
+          selected: false,
+          createdAt: now,
+        },
+      ];
+
+      return {
+        ...it,
+        linkUrl: it.linkUrl || req.linkUrl || 'https://www.kalunga.com.br/busca/suprimentos-corporativos',
+        quotes: itemQuotes,
+      };
+    });
+
+    const totalQty = quotedItems.reduce((acc, it) => acc + (Number(it.quantity) || 1), 0);
+    const winningQuotes = quotedItems
+      .map(it => it.quotes?.find(q => q.selected) || it.quotes?.[0])
+      .filter((q): q is ProductQuote => Boolean(q));
+
+    const totalShipping = Number(
+      winningQuotes.reduce((acc, q) => acc + (q.shippingCost || 0), 0).toFixed(2)
+    );
+    const totalPrice = Number(
+      winningQuotes.reduce((acc, q) => acc + (q.totalPrice || 0), 0).toFixed(2)
+    );
+    const primaryWinning = winningQuotes[0];
+    const aggregatedUnitPrice =
+      quotedItems.length === 1 && primaryWinning
+        ? primaryWinning.unitPrice
+        : totalQty > 0
+          ? Number(((totalPrice - totalShipping) / totalQty).toFixed(2))
+          : 0;
+
+    const approvals: PurchaseApprovals = {
+      currentApprover: targetApprover,
+      sentToApproversAt: now,
+      sentByPurchasingUser: buyerName,
+      history: [],
+      fernando: { status: 'pendente' },
+      eduardo: { status: 'bloqueado' },
+      luiz: { status: 'bloqueado' },
+    };
+
+    if (targetApprover === 'Eduardo' || targetApprover === 'Luiz') {
+      approvals.fernando = {
+        status: 'aprovado',
+        approvedAt: now,
+        approvedBy: 'Fernando Silva (1º Aprovador • Simulação DEV)',
+        notes: 'Aprovado na 1ª etapa para teste da alçada.',
+      };
+      approvals.history?.push({
+        step: 'Fernando',
+        action: 'aprovado',
+        by: 'Fernando Silva (Simulação DEV)',
+        at: now,
+        notes: 'Aprovado na 1ª etapa para teste da alçada.',
+      });
+      approvals.eduardo = { status: 'pendente' };
+    }
+
+    if (targetApprover === 'Luiz') {
+      approvals.eduardo = {
+        status: 'aprovado',
+        approvedAt: now,
+        approvedBy: 'Eduardo Costa (2º Aprovador • Simulação DEV)',
+        notes: 'Aprovado na 2ª etapa financeira para teste da alçada.',
+      };
+      approvals.history?.push({
+        step: 'Eduardo',
+        action: 'aprovado',
+        by: 'Eduardo Costa (Simulação DEV)',
+        at: now,
+        notes: 'Aprovado na 2ª etapa financeira para teste da alçada.',
+      });
+      approvals.luiz = { status: 'pendente' };
+    }
+
+    const updatedReq: PurchaseRequest = {
+      ...req,
+      managerApprovalStatus: 'aprovado',
+      managerApprovedAt: req.managerApprovedAt || now,
+      managerApprovedBy: req.managerApprovedBy || `Gestor de ${req.sector} (Simulação DEV)`,
+      purchaseStatus: 'em_aprovacao',
+      purchaseOrderNumber: req.purchaseOrderNumber || `OC-2026-${String(Math.floor(1000 + Math.random() * 9000))}`,
+      items: quotedItems,
+      linkUrl: req.linkUrl || quotedItems[0]?.linkUrl || '',
       supplier: primaryWinning?.supplier,
       unitPrice: aggregatedUnitPrice,
       shippingCost: totalShipping,
@@ -1590,14 +1721,38 @@ export const storage = {
       paymentMethod: primaryWinning?.paymentMethod,
       paymentTerms: primaryWinning?.paymentTerms,
       deliveryDeadline: primaryWinning?.deliveryDeadline,
-      quotes: builtItems.length === 1 ? builtItems[0].quotes : winningQuotes,
-      purchasingNotes: 'Valores e cotações pré-simulados pelo Modo DEV para teste completo do fluxo.',
+      quotes: quotedItems.length === 1 ? quotedItems[0].quotes : winningQuotes,
+      purchasedBy: buyerName,
+      purchasingNotes: 'Cotações e valores simulados pelo Modo DEV e enviados para a Alçada de Aprovadores.',
+      approvals,
+      updatedAt: now,
     };
 
-    const updated = [newRequest, ...all];
-    this.saveRequests(updated);
-    api.createRequest(newRequest).catch(() => {});
-    return newRequest;
+    all[index] = updatedReq;
+    this.saveRequests(all);
+    api.updateRequest(updatedReq).catch(() => {});
+    return updatedReq;
+  },
+
+  /**
+   * Modo DEV: Cria uma solicitação completa já aprovada pelo gestor, com links de referência,
+   * 3 cotações simuladas e valores calculados, posicionada diretamente na vez do aprovador final escolhido.
+   */
+  createApproverTestRequest(
+    targetApprover: ApproverName = 'Fernando',
+    sector?: SectorType
+  ): PurchaseRequest {
+    const all = this.getAllRequests();
+    const chosenSector: SectorType =
+      sector || ALL_SECTORS[all.length % ALL_SECTORS.length] || 'Financeiro';
+
+    const baseReq = this.createPendingTestRequest(chosenSector);
+    const quoted = this.simulateQuotesAndSendToApprovers(
+      baseReq.id,
+      'Central de Compras (Simulação DEV)',
+      targetApprover
+    );
+    return quoted || baseReq;
   },
 
   resetData() {
