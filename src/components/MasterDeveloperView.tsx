@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { User, PurchaseRequest, SectorType, UserRole, ALL_SECTORS, ProjectType, ALL_PROJECTS } from '../types';
+import { User, PurchaseRequest, SectorType, UserRole, ALL_SECTORS, ProjectType, ALL_PROJECTS, ApproverName, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
 import { 
   formatCurrency, 
@@ -52,6 +52,9 @@ import { playNotificationSound, sendDesktopNotification } from './NotificationCe
 interface MasterDeveloperViewProps {
   currentUser: User;
   onImpersonateUser: (user: User) => void;
+  onSimulateSector?: (sector: SectorType, role: 'gestor' | 'colaborador') => void;
+  onSimulateCompras?: (role: 'compras' | 'gestor') => void;
+  onSimulateApprover?: (approver: 'todos' | ApproverName) => void;
   onOpenManageOrder: (req: PurchaseRequest) => void;
   onSelectRequest: (req: PurchaseRequest) => void;
   onOpenNewRequest: () => void;
@@ -61,6 +64,9 @@ interface MasterDeveloperViewProps {
 export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   currentUser,
   onImpersonateUser,
+  onSimulateSector,
+  onSimulateCompras,
+  onSimulateApprover,
   onOpenManageOrder,
   onSelectRequest,
   onOpenNewRequest,
@@ -691,11 +697,11 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                               {/* Impersonate */}
                               <button
                                 onClick={() => onImpersonateUser(u)}
-                                className="px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors"
-                                title="Entrar no sistema com este perfil para testar"
+                                className="px-2.5 py-1 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                title="Simular a tela exata deste perfil mantendo sua sessão Master"
                               >
                                 <LogIn className="w-3 h-3 text-indigo-600" />
-                                <span>Acessar</span>
+                                <span>Simular</span>
                               </button>
 
                               {/* Edit */}
@@ -943,62 +949,158 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
 
       {/* TAB 3: SECTOR BREAKDOWN */}
       {activeTab === 'setores' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {ALL_SECTORS.map((sec) => {
-            const secUsers = users.filter(u => u.sector === sec);
-            const secRequests = allRequests.filter(r => r.sector === sec);
-            const secSpent = secRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
-            const secManager = secUsers.find(u => u.role === 'gestor');
-            const secColor = getSectorColor(sec);
-
-            return (
-              <div key={sec} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className={`text-xs font-bold px-3 py-1 rounded-full border ${secColor.badge}`}>
-                    {sec}
-                  </span>
-                  <span className="text-xs text-slate-400 font-mono">
-                    {secUsers.length} membro(s)
-                  </span>
-                </div>
-
-                <div>
-                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                    Gestor Responsável:
-                  </div>
-                  <div className="text-sm font-bold text-slate-900 mt-0.5">
-                    {secManager ? secManager.name : 'Nenhum gestor atribuído'}
-                  </div>
-                  {secManager && (
-                    <div className="text-xs text-slate-500">
-                      {secManager.email}
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Solicitações</span>
-                    <span className="text-base font-extrabold text-slate-800">{secRequests.length}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Gasto Faturado</span>
-                    <span className="text-base font-extrabold text-emerald-800">{formatCurrency(secSpent)}</span>
-                  </div>
-                </div>
-
-                {secManager && (
-                  <button
-                    onClick={() => onImpersonateUser(secManager)}
-                    className="w-full py-2 bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border border-slate-200 transition-colors"
-                  >
-                    <LogIn className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Entrar como Gestor de {sec}</span>
-                  </button>
-                )}
+        <div className="space-y-5">
+          {/* Telas Especiais: Central de Compras e Alçada de Aprovadores */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Central de Compras Card */}
+            <div className="bg-gradient-to-br from-cyan-50 via-white to-white p-5 rounded-2xl border border-cyan-200 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold px-3 py-1 rounded-full border bg-cyan-100 text-cyan-900 border-cyan-300 inline-flex items-center gap-1.5">
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  Central de Compras
+                </span>
+                <span className="text-xs text-cyan-800 font-mono font-semibold">
+                  {users.filter(u => u.role === 'compras' || u.sector === 'Compras').length} membro(s)
+                </span>
               </div>
-            );
-          })}
+              <p className="text-xs text-slate-600">
+                Simule a tela operacional do <strong>Comprador</strong> ou a tela gerencial do <strong>Gestor de Compras</strong> (com Dashboard Consolidado).
+              </p>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onSimulateCompras?.('compras')}
+                  className="py-2 px-3 bg-cyan-700 hover:bg-cyan-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>Simular Comprador</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSimulateCompras?.('gestor')}
+                  className="py-2 px-3 bg-white hover:bg-cyan-50 text-cyan-900 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border border-cyan-300 transition-colors cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-cyan-700" />
+                  <span>Simular Gestor Compras</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Alçada de Aprovadores Card */}
+            <div className="bg-gradient-to-br from-purple-50 via-white to-white p-5 rounded-2xl border border-purple-200 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold px-3 py-1 rounded-full border bg-purple-100 text-purple-900 border-purple-300 inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Alçada Executiva de Aprovadores
+                </span>
+                <span className="text-xs text-purple-800 font-mono font-semibold">
+                  Fernando ➔ Eduardo ➔ Luiz
+                </span>
+              </div>
+              <p className="text-xs text-slate-600">
+                Simule a <strong>Visão Geral</strong> ou entre exatamente na fila <strong>"Sua Vez"</strong> e equipe de cada diretor aprovador.
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onSimulateApprover?.('todos')}
+                  className="py-2 px-2.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+                >
+                  Visão Geral
+                </button>
+                {APPROVAL_CHAIN.map((ap, idx) => (
+                  <button
+                    key={ap}
+                    type="button"
+                    onClick={() => onSimulateApprover?.(ap)}
+                    className="py-2 px-2.5 bg-white hover:bg-purple-50 text-purple-900 rounded-xl text-xs font-bold border border-purple-300 transition-colors cursor-pointer"
+                  >
+                    {idx + 1}º {ap}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Todos os Setores Corporativos */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {ALL_SECTORS.map((sec) => {
+              const secUsers = users.filter(u => u.sector === sec);
+              const secRequests = allRequests.filter(r => r.sector === sec);
+              const secPending = secRequests.filter(r => r.managerApprovalStatus === 'pendente').length;
+              const secSpent = secRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
+              const secManager = secUsers.find(u => u.role === 'gestor');
+              const secColor = getSectorColor(sec);
+
+              return (
+                <div key={sec} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3 flex flex-col justify-between">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-xs font-bold px-3 py-1 rounded-full border ${secColor.badge}`}>
+                        {sec}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {secPending > 0 && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                            {secPending} pend.
+                          </span>
+                        )}
+                        <span className="text-xs text-slate-400 font-mono">
+                          {secUsers.length} membro(s)
+                        </span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        Gestor Responsável:
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 mt-0.5">
+                        {secManager ? secManager.name : 'Nenhum gestor atribuído'}
+                      </div>
+                      {secManager && (
+                        <div className="text-xs text-slate-500">
+                          {secManager.email}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Solicitações</span>
+                        <span className="text-base font-extrabold text-slate-800">{secRequests.length}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Gasto Faturado</span>
+                        <span className="text-base font-extrabold text-emerald-800">{formatCurrency(secSpent)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => onSimulateSector?.(sec, 'gestor')}
+                      className="py-2 px-2.5 bg-indigo-50 hover:bg-indigo-600 hover:text-white text-indigo-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border border-indigo-200 transition-colors cursor-pointer"
+                      title={`Simular a tela do Gestor do setor ${sec}`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Simular Gestor</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSimulateSector?.(sec, 'colaborador')}
+                      className="py-2 px-2.5 bg-slate-50 hover:bg-amber-400 hover:text-slate-950 text-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border border-slate-200 transition-colors cursor-pointer"
+                      title={`Simular a tela do Solicitante (Colaborador) do setor ${sec}`}
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      <span>Simular Solicitante</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

@@ -73,7 +73,10 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   const releaseInfo = getRequestPurchaseReleaseInfo(request);
 
   const isManagerOfSector = currentUser.role === 'master' || (currentUser.role === 'gestor' && currentUser.sector === request.sector);
-  const isPurchasingUser = currentUser.role === 'compras' || currentUser.role === 'master';
+  const isPurchasingUser =
+    currentUser.role === 'compras' ||
+    (currentUser.role === 'gestor' && currentUser.sector === 'Compras') ||
+    currentUser.role === 'master';
   const canApprove = isManagerOfSector && request.managerApprovalStatus === 'pendente';
 
   // Approvers logic

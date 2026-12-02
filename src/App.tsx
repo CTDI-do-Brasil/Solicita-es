@@ -1,7 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { User, PurchaseRequest, SectorType } from './types';
+import {
+  User,
+  PurchaseRequest,
+  SectorType,
+  ALL_SECTORS,
+  ALL_PROJECTS,
+  ApproverName,
+  APPROVAL_CHAIN,
+} from './types';
 import { storage } from './storage';
-import { Navbar } from './components/Navbar';
+import { Navbar, MasterViewMode } from './components/Navbar';
 import { LoginScreen } from './components/LoginScreen';
 import { SectorView } from './components/SectorView';
 import { PurchasingView } from './components/PurchasingView';
@@ -13,17 +21,59 @@ import { OrderDetailsModal } from './components/OrderDetailsModal';
 import { ApproversView } from './components/ApproversView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { sendDesktopNotification, playNotificationSound } from './components/NotificationCenter';
-import { getRequestPurchaseReleaseInfo } from './utils';
-import { ShieldAlert, ArrowLeft, Sparkles, CheckCircle2 } from 'lucide-react';
+import { getRequestPurchaseReleaseInfo, getApproverFromUser, getSectorColor } from './utils';
+import {
+  ShieldAlert,
+  ArrowLeft,
+  Sparkles,
+  CheckCircle2,
+  ShieldCheck,
+  UserCheck,
+  ShoppingBag,
+  Users,
+  Eye,
+} from 'lucide-react';
+
+const DEFAULT_APPROVER_META: Record<
+  ApproverName,
+  { name: string; sector: SectorType; position: string; email: string }
+> = {
+  Fernando: {
+    name: 'Fernando Silva (Simulado)',
+    sector: 'Compras',
+    position: '1º Aprovador - Diretor de Suprimentos & Operações',
+    email: 'fernando.simulado@nexus.dev',
+  },
+  Eduardo: {
+    name: 'Eduardo Costa (Simulado)',
+    sector: 'Financeiro',
+    position: '2º Aprovador - Diretor Financeiro & Controladoria',
+    email: 'eduardo.simulado@nexus.dev',
+  },
+  Luiz: {
+    name: 'Luiz Carlos Martins (Simulado)',
+    sector: 'Administrativo',
+    position: '3º Aprovador - Diretor Executivo Geral (CEO)',
+    email: 'luiz.simulado@nexus.dev',
+  },
+};
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
     return storage.getCurrentUser();
   });
 
-  const [masterViewMode, setMasterViewMode] = useState<'console' | 'compras' | 'setor' | 'aprovadores'>('console');
+  const [masterViewMode, setMasterViewMode] = useState<MasterViewMode>('console');
   const [activeAppArea, setActiveAppArea] = useState<'setor' | 'compras' | 'aprovadores'>('setor');
+
+  // Master / DEV simulation states
   const [simulatedSector, setSimulatedSector] = useState<SectorType>('Produção');
+  const [simulatedSectorRole, setSimulatedSectorRole] = useState<'gestor' | 'colaborador'>('gestor');
+  const [simulatedPurchasingRole, setSimulatedPurchasingRole] = useState<'compras' | 'gestor'>('compras');
+  const [simulatedApprover, setSimulatedApprover] = useState<'todos' | ApproverName>('todos');
+  const [impersonatedUser, setImpersonatedUser] = useState<User | null>(null);
+  const [impersonatedAppArea, setImpersonatedAppArea] = useState<'principal' | 'aprovadores'>('principal');
+
   const [requestsVersion, setRequestsVersion] = useState(1);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
@@ -128,9 +178,16 @@ export default function App() {
     return () => clearInterval(interval);
   }, [currentUser]);
 
+  const allUsers = useMemo(() => {
+    return storage.getUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestsVersion]);
+
   const handleLogin = (user: User) => {
     storage.setCurrentUser(user);
     setCurrentUser(user);
+    setMasterViewMode('console');
+    setImpersonatedUser(null);
     if (user.role === 'aprovador') {
       setActiveAppArea('aprovadores');
     } else if (user.role === 'compras' || user.sector === 'Compras') {
@@ -143,9 +200,26 @@ export default function App() {
   const handleLogout = () => {
     storage.setCurrentUser(null);
     setCurrentUser(null);
+    setImpersonatedUser(null);
+    setMasterViewMode('console');
   };
 
   const handleSwitchUser = (user: User) => {
+    // Quando logado como Master, simular o usuário sem perder a sessão Master!
+    if (currentUser?.role === 'master') {
+      setSelectedRequest(null);
+      setPurchasingEditRequest(null);
+      if (user.role === 'master') {
+        setImpersonatedUser(null);
+        setMasterViewMode('console');
+      } else {
+        setImpersonatedUser(user);
+        setImpersonatedAppArea(user.role === 'aprovador' ? 'aprovadores' : 'principal');
+        setMasterViewMode('impersonate');
+      }
+      return;
+    }
+
     storage.setCurrentUser(user);
     setCurrentUser(user);
     setSelectedRequest(null);
@@ -158,6 +232,127 @@ export default function App() {
       setActiveAppArea('setor');
     }
   };
+
+  const handleSelectMasterViewMode = (mode: MasterViewMode) => {
+    setSelectedRequest(null);
+    setPurchasingEditRequest(null);
+    if (mode !== 'impersonate') {
+      setImpersonatedUser(null);
+    }
+    setMasterViewMode(mode);
+  };
+
+  const handleSimulateSector = (sector: SectorType, role: 'gestor' | 'colaborador' = simulatedSectorRole) => {
+    setSelectedRequest(null);
+    setPurchasingEditRequest(null);
+    setImpersonatedUser(null);
+    setSimulatedSector(sector);
+    setSimulatedSectorRole(role);
+    setMasterViewMode('setor');
+  };
+
+  const handleSimulateCompras = (role: 'compras' | 'gestor' = simulatedPurchasingRole) => {
+    setSelectedRequest(null);
+    setPurchasingEditRequest(null);
+    setImpersonatedUser(null);
+    setSimulatedPurchasingRole(role);
+    setMasterViewMode('compras');
+  };
+
+  const handleSimulateApprover = (approver: 'todos' | ApproverName = simulatedApprover) => {
+    setSelectedRequest(null);
+    setPurchasingEditRequest(null);
+    setImpersonatedUser(null);
+    setSimulatedApprover(approver);
+    setMasterViewMode('aprovadores');
+  };
+
+  // Resolve o usuário efetivo que está sendo simulado para manter telas e modais 100% fiéis
+  const effectiveUser = useMemo<User | null>(() => {
+    if (!currentUser) return null;
+    if (currentUser.role !== 'master') return currentUser;
+
+    if (masterViewMode === 'console') {
+      return currentUser;
+    }
+
+    if (masterViewMode === 'impersonate' && impersonatedUser) {
+      const fresh = allUsers.find(u => u.id === impersonatedUser.id);
+      return fresh || impersonatedUser;
+    }
+
+    if (masterViewMode === 'setor') {
+      if (simulatedSectorRole === 'colaborador') {
+        return {
+          ...currentUser,
+          id: `sim-colab-${simulatedSector.toLowerCase()}`,
+          name: `${currentUser.name} (Sim. Solicitante)`,
+          role: 'colaborador',
+          sector: simulatedSector,
+          position: `Solicitante Simulado • ${simulatedSector}`,
+          allowedProjects: [...ALL_PROJECTS],
+        };
+      }
+      return {
+        ...currentUser,
+        role: 'gestor',
+        sector: simulatedSector,
+        position: `Gestor Simulado • ${simulatedSector}`,
+        allowedProjects: [...ALL_PROJECTS],
+      };
+    }
+
+    if (masterViewMode === 'compras') {
+      return {
+        ...currentUser,
+        role: simulatedPurchasingRole,
+        sector: 'Compras',
+        position:
+          simulatedPurchasingRole === 'gestor'
+            ? 'Gestor de Compras (Simulado)'
+            : 'Comprador Corporativo (Simulado)',
+        allowedProjects: [...ALL_PROJECTS],
+      };
+    }
+
+    if (masterViewMode === 'aprovadores') {
+      if (simulatedApprover === 'todos') {
+        return currentUser;
+      }
+      const realApprover = allUsers.find(
+        u => u.role === 'aprovador' && getApproverFromUser(u) === simulatedApprover
+      );
+      if (realApprover) {
+        return realApprover;
+      }
+      const meta = DEFAULT_APPROVER_META[simulatedApprover];
+      return {
+        id: `sim-aprovador-${simulatedApprover.toLowerCase()}`,
+        name: meta.name,
+        email: meta.email,
+        role: 'aprovador',
+        sector: meta.sector,
+        position: meta.position,
+        allowedProjects: [...ALL_PROJECTS],
+        createdAt: currentUser.createdAt,
+      };
+    }
+
+    return currentUser;
+  }, [
+    currentUser,
+    masterViewMode,
+    impersonatedUser,
+    allUsers,
+    simulatedSector,
+    simulatedSectorRole,
+    simulatedPurchasingRole,
+    simulatedApprover,
+  ]);
+
+  const sectorRegisteredUsers = useMemo(() => {
+    return allUsers.filter(u => u.sector === simulatedSector && u.role !== 'master');
+  }, [allUsers, simulatedSector]);
 
   const handleRequestCreated = (newReq: PurchaseRequest) => {
     setShowRequestModal(false);
@@ -192,35 +387,68 @@ export default function App() {
   };
 
   const handleApproveFirstPending = () => {
-    if (pendingInSimulatedSector.length > 0) {
+    if (pendingInSimulatedSector.length > 0 && currentUser) {
       storage.approveRequestByManager(pendingInSimulatedSector[0].id, {
-        ...currentUser!,
+        ...currentUser,
         sector: simulatedSector,
-        role: 'gestor'
+        role: 'gestor',
       });
       setRequestsVersion(v => v + 1);
     }
   };
 
   // If user is not logged in, render the login screen
-  if (!currentUser) {
+  if (!currentUser || !effectiveUser) {
     return <LoginScreen onLogin={handleLogin} />;
   }
 
   const isPurchasingSector = currentUser.role === 'compras' || currentUser.sector === 'Compras';
+  const activeModalUser = effectiveUser;
+
+  const canOpenTeamModal =
+    activeModalUser.role === 'gestor' ||
+    activeModalUser.role === 'master' ||
+    activeModalUser.role === 'aprovador';
+
+  const getRoleDisplayLabel = (role: User['role']) => {
+    switch (role) {
+      case 'gestor':
+        return 'Gestor da Área';
+      case 'colaborador':
+        return 'Solicitante (Colaborador)';
+      case 'compras':
+        return 'Comprador (Central de Compras)';
+      case 'aprovador':
+        return 'Aprovador Executivo';
+      case 'master':
+        return 'Master / DEV';
+      default:
+        return role;
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-900 antialiased">
-      
       {/* Top Application Navbar */}
       <Navbar
         currentUser={currentUser}
         onLogout={handleLogout}
         onSwitchUser={handleSwitchUser}
         masterViewMode={masterViewMode}
-        onSelectMasterViewMode={setMasterViewMode}
+        onSelectMasterViewMode={handleSelectMasterViewMode}
         simulatedSector={simulatedSector}
-        onSelectSimulatedSector={setSimulatedSector}
+        onSelectSimulatedSector={(sec) => handleSimulateSector(sec, simulatedSectorRole)}
+        simulatedSectorRole={simulatedSectorRole}
+        onSelectSimulatedSectorRole={(role) => handleSimulateSector(simulatedSector, role)}
+        simulatedPurchasingRole={simulatedPurchasingRole}
+        onSelectSimulatedPurchasingRole={(role) => handleSimulateCompras(role)}
+        simulatedApprover={simulatedApprover}
+        onSelectSimulatedApprover={(ap) => handleSimulateApprover(ap)}
+        impersonatedUser={masterViewMode === 'impersonate' ? effectiveUser : null}
+        onSimulateSector={handleSimulateSector}
+        onSimulateCompras={handleSimulateCompras}
+        onSimulateApprover={handleSimulateApprover}
+        requestsVersion={requestsVersion}
         activeAppArea={activeAppArea}
         onSelectAppArea={setActiveAppArea}
       />
@@ -233,6 +461,9 @@ export default function App() {
               <MasterDeveloperView
                 currentUser={currentUser}
                 onImpersonateUser={handleSwitchUser}
+                onSimulateSector={handleSimulateSector}
+                onSimulateCompras={handleSimulateCompras}
+                onSimulateApprover={handleSimulateApprover}
                 onOpenManageOrder={(req) => setPurchasingEditRequest(req)}
                 onSelectRequest={(req) => setSelectedRequest(req)}
                 onOpenNewRequest={() => setShowRequestModal(true)}
@@ -242,21 +473,68 @@ export default function App() {
 
             {masterViewMode === 'compras' && (
               <div>
-                <div className="mb-4 p-3 bg-cyan-900 text-white rounded-xl shadow-xs flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs">
-                    <ShieldAlert className="w-4 h-4 text-amber-400" />
-                    <span>Modo de Visualização Master: <strong>Central de Compras</strong></span>
+                <div className="mb-4 p-4 bg-gradient-to-r from-cyan-950 via-slate-900 to-cyan-900 text-white rounded-2xl shadow-sm border border-cyan-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center font-black text-xs shrink-0">
+                      DEV
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-cyan-300 uppercase tracking-wider">
+                          Modo Master • Simulando Central de Compras
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/30 text-cyan-100 border border-cyan-400/40">
+                          {simulatedPurchasingRole === 'gestor' ? 'Perfil: Gestor de Compras' : 'Perfil: Comprador'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 mt-0.5">
+                        {simulatedPurchasingRole === 'gestor'
+                          ? 'Visualização completa da Central de Compras com Dashboard Consolidado de gastos.'
+                          : 'Visualização operacional do Comprador (cotações, ordens de compra e acompanhamento sem Dashboard Gerencial).'}
+                      </p>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => setMasterViewMode('console')}
-                    className="px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Voltar ao Console Master</span>
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center p-1 bg-slate-950/60 rounded-xl border border-cyan-700/60 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setSimulatedPurchasingRole('compras')}
+                        className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                          simulatedPurchasingRole === 'compras'
+                            ? 'bg-cyan-500 text-slate-950 shadow-xs'
+                            : 'text-cyan-100 hover:bg-white/10'
+                        }`}
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>Comprador</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSimulatedPurchasingRole('gestor')}
+                        className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                          simulatedPurchasingRole === 'gestor'
+                            ? 'bg-cyan-500 text-slate-950 shadow-xs'
+                            : 'text-cyan-100 hover:bg-white/10'
+                        }`}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Gestor de Compras</span>
+                      </button>
+                    </div>
+
+                    <button
+                      onClick={() => handleSelectMasterViewMode('console')}
+                      className="px-3 py-2 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Voltar ao Console Master</span>
+                    </button>
+                  </div>
                 </div>
                 <PurchasingView
-                  currentUser={currentUser}
+                  key={`sim-compras-${simulatedPurchasingRole}`}
+                  currentUser={effectiveUser}
                   onOpenManageOrder={(req) => setPurchasingEditRequest(req)}
                   onSelectRequest={(req) => setSelectedRequest(req)}
                   requestsVersion={requestsVersion}
@@ -266,21 +544,69 @@ export default function App() {
 
             {masterViewMode === 'aprovadores' && (
               <div>
-                <div className="mb-4 p-3 bg-purple-950 text-white rounded-xl shadow-xs flex items-center justify-between border border-purple-800">
-                  <div className="flex items-center gap-2 text-xs">
-                    <ShieldAlert className="w-4 h-4 text-purple-300" />
-                    <span>Modo de Visualização Master: <strong>Aprovadores</strong></span>
+                <div className="mb-4 p-4 bg-gradient-to-r from-purple-950 via-slate-900 to-purple-900 text-white rounded-2xl shadow-sm border border-purple-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-400/40 text-purple-300 flex items-center justify-center font-black text-xs shrink-0">
+                      DEV
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-purple-300 uppercase tracking-wider">
+                          Modo Master • Simulando Alçada de Aprovadores
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/30 text-purple-100 border border-purple-400/40">
+                          {simulatedApprover === 'todos'
+                            ? 'Visão Geral (Master)'
+                            : `Simulando: ${effectiveUser.name} (${effectiveUser.sector})`}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 mt-0.5">
+                        Alterne entre a Visão Geral Master ou entre na tela exata de cada diretor (1º Fernando ➔ 2º Eduardo ➔ 3º Luiz) com fila individual e gestão da equipe.
+                      </p>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => setMasterViewMode('console')}
-                    className="px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white rounded text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Voltar ao Console Master</span>
-                  </button>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex flex-wrap items-center p-1 bg-slate-950/60 rounded-xl border border-purple-700/60 text-xs gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setSimulatedApprover('todos')}
+                        className={`px-2.5 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                          simulatedApprover === 'todos'
+                            ? 'bg-purple-500 text-white shadow-xs'
+                            : 'text-purple-200 hover:bg-white/10'
+                        }`}
+                      >
+                        Visão Geral
+                      </button>
+                      {APPROVAL_CHAIN.map((ap, idx) => (
+                        <button
+                          key={ap}
+                          type="button"
+                          onClick={() => setSimulatedApprover(ap)}
+                          className={`px-2.5 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                            simulatedApprover === ap
+                              ? 'bg-amber-400 text-slate-950 shadow-xs'
+                              : 'text-purple-200 hover:bg-white/10'
+                          }`}
+                        >
+                          {idx + 1}º {ap}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      onClick={() => handleSelectMasterViewMode('console')}
+                      className="px-3 py-2 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Voltar ao Console Master</span>
+                    </button>
+                  </div>
                 </div>
                 <ApproversView
-                  currentUser={currentUser}
+                  key={`sim-approver-${simulatedApprover}-${effectiveUser.id}`}
+                  currentUser={effectiveUser}
                   onSelectRequest={(req) => setSelectedRequest(req)}
                   onOpenNewRequest={() => setShowRequestModal(true)}
                   onOpenManageUsers={() => setShowUserModal(true)}
@@ -291,73 +617,259 @@ export default function App() {
 
             {masterViewMode === 'setor' && (
               <div>
-                <div className="mb-4 p-4 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-2xl shadow-sm border border-indigo-800/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center font-black text-xs shadow-xs shrink-0">
-                      DEV
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
-                          Modo Master • Simulando Gestor de {simulatedSector}
-                        </span>
-                        {pendingInSimulatedSector.length > 0 ? (
-                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 animate-pulse">
-                            {pendingInSimulatedSector.length} {pendingInSimulatedSector.length === 1 ? 'solicitação aguardando aprovação' : 'solicitações aguardando aprovação'}
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                            0 pendentes no setor
-                          </span>
-                        )}
+                <div className="mb-4 p-4 bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 text-white rounded-2xl shadow-sm border border-indigo-800/80 space-y-3">
+                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center font-black text-xs shadow-xs shrink-0">
+                        DEV
                       </div>
-                      <h2 className="text-base font-bold text-white mt-0.5">
-                        Painel de Teste: Aprovação Gerencial ({simulatedSector})
-                      </h2>
-                      <p className="text-xs text-slate-300">
-                        Como gestor de {simulatedSector}, avalie e aprove solicitações para liberação e encaminhamento à Central de Compras.
-                      </p>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
+                            Modo Master • Simulando{' '}
+                            {simulatedSectorRole === 'gestor' ? 'Gestor' : 'Solicitante (Colaborador)'} de{' '}
+                            {simulatedSector}
+                          </span>
+                          {pendingInSimulatedSector.length > 0 ? (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 animate-pulse">
+                              {pendingInSimulatedSector.length}{' '}
+                              {pendingInSimulatedSector.length === 1
+                                ? 'solicitação aguardando aprovação'
+                                : 'solicitações aguardando aprovação'}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+                              0 pendentes no setor
+                            </span>
+                          )}
+                        </div>
+                        <h2 className="text-base font-bold text-white mt-0.5">
+                          {simulatedSectorRole === 'gestor'
+                            ? `Painel do Gestor • Setor ${simulatedSector}`
+                            : `Painel do Solicitante (Colaborador) • Setor ${simulatedSector}`}
+                        </h2>
+                        <p className="text-xs text-slate-300">
+                          {simulatedSectorRole === 'gestor'
+                            ? `Simulação fiel da tela do gestor de ${simulatedSector}: aprovações gerenciais, equipe e dashboard de custos.`
+                            : simulatedSector === 'TI'
+                              ? `Simulação fiel do colaborador de TI: sem gestão de equipe/dashboard e solicitações enviadas direto para Compras.`
+                              : `Simulação fiel do colaborador de ${simulatedSector}: sem gestão de equipe/dashboard e novas solicitações exigem aprovação do gestor.`}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* Seletor rápido de Setor no Banner */}
+                      <select
+                        value={simulatedSector}
+                        onChange={(e) => setSimulatedSector(e.target.value as SectorType)}
+                        className="bg-slate-800 text-white font-bold border border-indigo-600/70 rounded-xl px-3 py-2 text-xs outline-hidden cursor-pointer"
+                        title="Trocar setor simulado"
+                      >
+                        {ALL_SECTORS.map(s => (
+                          <option key={s} value={s} className="bg-slate-900 text-white">
+                            Setor: {s}
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* Alternar entre Gestor e Solicitante */}
+                      <div className="inline-flex items-center p-1 bg-slate-950/60 rounded-xl border border-indigo-700/60 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setSimulatedSectorRole('gestor')}
+                          className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                            simulatedSectorRole === 'gestor'
+                              ? 'bg-indigo-500 text-white shadow-xs'
+                              : 'text-indigo-200 hover:bg-white/10'
+                          }`}
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Gestor</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSimulatedSectorRole('colaborador')}
+                          className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                            simulatedSectorRole === 'colaborador'
+                              ? 'bg-amber-400 text-slate-950 shadow-xs'
+                              : 'text-indigo-200 hover:bg-white/10'
+                          }`}
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Solicitante</span>
+                        </button>
+                      </div>
+
+                      <button
+                        onClick={handleGenerateTestRequest}
+                        className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                        title="Gera instantaneamente uma solicitação pendente para testar o fluxo do setor"
+                      >
+                        <Sparkles className="w-4 h-4 text-slate-950" />
+                        <span>+ Gerar Pendente (DEV)</span>
+                      </button>
+
+                      {simulatedSectorRole === 'gestor' && pendingInSimulatedSector.length > 0 && (
+                        <button
+                          onClick={handleApproveFirstPending}
+                          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                          title="Aprovar a primeira solicitação pendente e enviá-la para Compras"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Aprovar ({pendingInSimulatedSector[0].code})</span>
+                        </button>
+                      )}
+
+                      <button
+                        onClick={() => handleSelectMasterViewMode('console')}
+                        className="px-3 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Voltar ao Console Master</span>
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={handleGenerateTestRequest}
-                      className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                      title="Gera instantaneamente uma solicitação pendente para testar a aprovação do gestor"
-                    >
-                      <Sparkles className="w-4 h-4 text-slate-950" />
-                      <span>+ Gerar Solicitação Pendente (Teste DEV)</span>
-                    </button>
-
-                    {pendingInSimulatedSector.length > 0 && (
-                      <button
-                        onClick={handleApproveFirstPending}
-                        className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                        title="Aprovar a primeira solicitação pendente e enviá-la para Compras"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>Aprovar ({pendingInSimulatedSector[0].code})</span>
-                      </button>
-                    )}
-
-                    <button
-                      onClick={() => setMasterViewMode('console')}
-                      className="px-3 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Voltar ao Console Master</span>
-                    </button>
-                  </div>
+                  {/* Usuários reais cadastrados neste setor para simulação em 1 clique */}
+                  {sectorRegisteredUsers.length > 0 && (
+                    <div className="pt-2.5 border-t border-indigo-800/70 flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="text-indigo-200 font-semibold flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5 text-amber-400" />
+                        Simular usuário real de {simulatedSector}:
+                      </span>
+                      {sectorRegisteredUsers.map(u => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => handleSwitchUser(u)}
+                          className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                          title={`Entrar na tela exata de ${u.name} (${u.email}) mantendo sua sessão Master`}
+                        >
+                          <Eye className="w-3 h-3 text-amber-300" />
+                          <span>{u.name}</span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-950/60 text-amber-300 font-bold uppercase">
+                            {u.role === 'gestor' ? 'Gestor' : u.role === 'aprovador' ? 'Aprovador' : 'Solicitante'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <SectorView
-                  currentUser={{ ...currentUser, sector: simulatedSector, role: 'gestor' }}
+                  key={`sim-sector-${simulatedSector}-${simulatedSectorRole}`}
+                  currentUser={effectiveUser}
                   onOpenNewRequest={() => setShowRequestModal(true)}
                   onOpenManageUsers={() => setShowUserModal(true)}
                   onSelectRequest={(req) => setSelectedRequest(req)}
                   requestsVersion={requestsVersion}
                 />
+              </div>
+            )}
+
+            {masterViewMode === 'impersonate' && effectiveUser && (
+              <div>
+                <div className="mb-4 p-4 bg-gradient-to-r from-amber-950 via-slate-900 to-indigo-950 text-white rounded-2xl shadow-sm border border-amber-500/50 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-black text-xs shrink-0 shadow-xs">
+                      SIM
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
+                          Simulando Usuário Real (Sessão Master Preservada)
+                        </span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${getSectorColor(effectiveUser.sector).badge}`}>
+                          Setor: {effectiveUser.sector}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-white border border-white/20">
+                          {getRoleDisplayLabel(effectiveUser.role)}
+                        </span>
+                      </div>
+                      <h2 className="text-base font-bold text-white mt-0.5">
+                        {effectiveUser.name}{' '}
+                        <span className="text-xs font-normal text-slate-300">
+                          ({effectiveUser.email} • {effectiveUser.position})
+                        </span>
+                      </h2>
+                      {effectiveUser.role === 'colaborador' && Array.isArray(effectiveUser.allowedProjects) && (
+                        <p className="text-[11px] text-amber-200 mt-0.5">
+                          Projetos liberados: <strong>{effectiveUser.allowedProjects.join(', ')}</strong>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Alternador de Área do Usuário Real (igual ao Navbar de usuários comuns) */}
+                    {effectiveUser.role !== 'aprovador' && (
+                      <div className="inline-flex items-center p-1 bg-slate-950/60 rounded-xl border border-white/15 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setImpersonatedAppArea('principal')}
+                          className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
+                            impersonatedAppArea === 'principal'
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          {effectiveUser.role === 'compras' || effectiveUser.sector === 'Compras'
+                            ? 'Central Compras'
+                            : `Meu Setor (${effectiveUser.sector})`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImpersonatedAppArea('aprovadores')}
+                          className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1 ${
+                            impersonatedAppArea === 'aprovadores'
+                              ? 'bg-purple-700 text-white shadow-xs'
+                              : 'text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Área Aprovadores</span>
+                        </button>
+                      </div>
+                    )}
+
+                    <button
+                      onClick={() => handleSelectMasterViewMode('console')}
+                      className="px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Encerrar Simulação (Voltar ao Master)</span>
+                    </button>
+                  </div>
+                </div>
+
+                {effectiveUser.role === 'aprovador' || impersonatedAppArea === 'aprovadores' ? (
+                  <ApproversView
+                    key={`imp-approver-${effectiveUser.id}`}
+                    currentUser={effectiveUser}
+                    onSelectRequest={(req) => setSelectedRequest(req)}
+                    onOpenNewRequest={() => setShowRequestModal(true)}
+                    onOpenManageUsers={() => setShowUserModal(true)}
+                    requestsVersion={requestsVersion}
+                  />
+                ) : effectiveUser.role === 'compras' || effectiveUser.sector === 'Compras' ? (
+                  <PurchasingView
+                    key={`imp-compras-${effectiveUser.id}`}
+                    currentUser={effectiveUser}
+                    onOpenManageOrder={(req) => setPurchasingEditRequest(req)}
+                    onSelectRequest={(req) => setSelectedRequest(req)}
+                    requestsVersion={requestsVersion}
+                  />
+                ) : (
+                  <SectorView
+                    key={`imp-sector-${effectiveUser.id}`}
+                    currentUser={effectiveUser}
+                    onOpenNewRequest={() => setShowRequestModal(true)}
+                    onOpenManageUsers={() => setShowUserModal(true)}
+                    onSelectRequest={(req) => setSelectedRequest(req)}
+                    requestsVersion={requestsVersion}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -379,7 +891,7 @@ export default function App() {
             requestsVersion={requestsVersion}
           />
         ) : (
-          /* Sector View: For the 9 specific areas (Produção, Fiscal, Financeiro, RH, EHS, etc.) */
+          /* Sector View: For the specific areas (Produção, Fiscal, Financeiro, RH, EHS, etc.) */
           <SectorView
             currentUser={currentUser}
             onOpenNewRequest={() => setShowRequestModal(true)}
@@ -394,27 +906,33 @@ export default function App() {
       <footer className="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
         <div className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>Sistema Integrado de Compras Corporativas e Gestão Setorial</span>
-          <span className="text-slate-400">Ambiente em Tempo Real • 9 Setores Conectados</span>
+          <span className="text-slate-400">
+            Ambiente em Tempo Real • {ALL_SECTORS.length} Setores + Central de Compras Conectados
+          </span>
         </div>
       </footer>
 
       {/* Modal: Create Purchase Request */}
       {showRequestModal && (
         <RequestModal
-          currentUser={currentUser}
+          currentUser={activeModalUser}
           onClose={() => setShowRequestModal(false)}
           onRequestCreated={handleRequestCreated}
         />
       )}
 
       {/* Modal: Sector Manager Adding Users */}
-      {showUserModal && (currentUser.role === 'gestor' || currentUser.role === 'master' || currentUser.role === 'aprovador') && (
-        <ErrorBoundary 
+      {showUserModal && canOpenTeamModal && (
+        <ErrorBoundary
           fallbackTitle="Falha ao carregar Gerenciamento de Equipe"
           onReset={() => setShowUserModal(false)}
         >
           <SectorUserManagementModal
-            manager={currentUser.role === 'master' ? { ...currentUser, sector: simulatedSector, role: 'gestor' } : { ...currentUser, role: 'gestor' }}
+            manager={
+              activeModalUser.role === 'master'
+                ? { ...activeModalUser, sector: simulatedSector, role: 'gestor' }
+                : { ...activeModalUser, role: 'gestor' }
+            }
             isMaster={currentUser.role === 'master'}
             onClose={() => setShowUserModal(false)}
             onUserCreated={handleUserCreated}
@@ -426,7 +944,7 @@ export default function App() {
       {selectedRequest && (
         <OrderDetailsModal
           request={selectedRequest}
-          currentUser={currentUser}
+          currentUser={activeModalUser}
           onClose={() => setSelectedRequest(null)}
           onStatusChanged={() => {
             setRequestsVersion(v => v + 1);
@@ -445,12 +963,11 @@ export default function App() {
       {purchasingEditRequest && (
         <PurchasingActionModal
           request={purchasingEditRequest}
-          buyer={currentUser}
+          buyer={activeModalUser}
           onClose={() => setPurchasingEditRequest(null)}
           onSave={handlePurchasingSaved}
         />
       )}
-
     </div>
   );
 }

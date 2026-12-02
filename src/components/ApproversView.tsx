@@ -336,7 +336,8 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
   const sectorUsers = useMemo(() => {
     if (!currentUser.sector) return [];
     return storage.getUsers().filter(u => u.sector === currentUser.sector);
-  }, [currentUser.sector]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser.sector, requestsVersion]);
 
   const totalSectorSpent = useMemo(() => {
     return sectorRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);

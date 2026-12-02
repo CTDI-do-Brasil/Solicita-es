@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { User, PurchaseRequest, SectorType, ProjectType, ALL_PROJECTS } from '../types';
 import { storage } from '../storage';
 import { 
@@ -71,10 +71,19 @@ export const SectorView: React.FC<SectorViewProps> = ({
 
   const sectorUsers = useMemo(() => {
     return storage.getUsers().filter(u => u.sector === currentUser.sector);
-  }, [currentUser.sector]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser.sector, requestsVersion]);
 
   const sectorColor = getSectorColor(currentUser.sector);
   const isManager = currentUser.role === 'gestor' || currentUser.role === 'master';
+
+  useEffect(() => {
+    if (!isManager && (activeTab === 'dashboard' || activeTab === 'versoes')) {
+      setActiveTab('solicitacoes');
+    } else if (currentUser.role !== 'master' && activeTab === 'versoes') {
+      setActiveTab('solicitacoes');
+    }
+  }, [isManager, currentUser.role, activeTab]);
 
   // Sector metrics
   const pendingManagerApprovals = useMemo(() => {

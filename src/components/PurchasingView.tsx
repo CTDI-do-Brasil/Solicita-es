@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { User, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS } from '../types';
 import { storage } from '../storage';
 import { 
@@ -64,6 +64,14 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('todos');
   const [projectFilter, setProjectFilter] = useState<string>('todos');
+
+  useEffect(() => {
+    if (!isManagerOrMaster && activeTab === 'dashboard') {
+      setActiveTab('geral');
+    } else if (currentUser.role !== 'master' && activeTab === 'versoes') {
+      setActiveTab('geral');
+    }
+  }, [isManagerOrMaster, currentUser.role, activeTab]);
 
   // Setor de Compras has access to ALL requests from all sectors
   const allRequests = useMemo(() => {
