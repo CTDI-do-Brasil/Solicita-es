@@ -39,7 +39,8 @@ import {
   ShieldCheck,
   CheckCircle2,
   History,
-  PackageX
+  PackageX,
+  Lock
 } from 'lucide-react';
 import { VersionControlPanel } from './VersionControlPanel';
 
@@ -1028,18 +1029,42 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                             <ChevronRight className="w-5 h-5" />
                           </button>
 
-                          <button
-                            id={`manage-order-${req.id}`}
-                            onClick={() => onOpenManageOrder(req)}
-                            className={`px-3.5 py-2 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
-                              hasPrice
-                                ? 'bg-cyan-700 hover:bg-cyan-800'
-                                : 'bg-amber-600 hover:bg-amber-700 ring-2 ring-amber-300 animate-pulse'
-                            }`}
-                          >
-                            <DollarSign className="w-3.5 h-3.5" />
-                            <span>{hasPrice ? 'Gerenciar Cotações & Pedido' : 'Inserir Cotação de Compra'}</span>
-                          </button>
+                          {(() => {
+                            const isBlockedByManager = req.managerApprovalStatus !== 'aprovado';
+                            return (
+                              <button
+                                id={`manage-order-${req.id}`}
+                                type="button"
+                                disabled={isBlockedByManager}
+                                onClick={() => {
+                                  if (!isBlockedByManager) {
+                                    onOpenManageOrder(req);
+                                  }
+                                }}
+                                title={
+                                  req.managerApprovalStatus === 'pendente'
+                                    ? 'Disponível somente após aprovação do gestor do setor'
+                                    : req.managerApprovalStatus === 'reprovado'
+                                    ? 'Solicitação reprovada pelo gestor'
+                                    : undefined
+                                }
+                                className={`px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors ${
+                                  isBlockedByManager
+                                    ? 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed opacity-75'
+                                    : hasPrice
+                                    ? 'bg-cyan-700 hover:bg-cyan-800 text-white cursor-pointer'
+                                    : 'bg-amber-600 hover:bg-amber-700 text-white ring-2 ring-amber-300 animate-pulse cursor-pointer'
+                                }`}
+                              >
+                                {isBlockedByManager ? (
+                                  <Lock className="w-3.5 h-3.5" />
+                                ) : (
+                                  <DollarSign className="w-3.5 h-3.5" />
+                                )}
+                                <span>{hasPrice ? 'Gerenciar Cotações & Pedido' : 'Inserir Cotação de Compra'}</span>
+                              </button>
+                            );
+                          })()}
                         </div>
 
                       </div>

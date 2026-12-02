@@ -77,6 +77,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     currentUser.role === 'compras' ||
     (currentUser.role === 'gestor' && currentUser.sector === 'Compras') ||
     currentUser.role === 'master';
+  const isBlockedByManager = request.managerApprovalStatus !== 'aprovado';
   const canApprove = isManagerOfSector && request.managerApprovalStatus === 'pendente';
 
   // Approvers logic
@@ -342,10 +343,27 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             {/* Quick Action Button for Purchasing if Buyer is viewing */}
             {isPurchasingUser && onOpenPurchasingEdit && (
               <button
-                onClick={() => onOpenPurchasingEdit(request)}
-                className="shrink-0 px-3 py-1.5 bg-cyan-700 hover:bg-cyan-800 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
+                type="button"
+                disabled={isBlockedByManager}
+                onClick={() => {
+                  if (!isBlockedByManager) {
+                    onOpenPurchasingEdit(request);
+                  }
+                }}
+                title={
+                  request.managerApprovalStatus === 'pendente'
+                    ? 'Disponível somente após aprovação do gestor do setor'
+                    : request.managerApprovalStatus === 'reprovado'
+                    ? 'Solicitação reprovada pelo gestor'
+                    : undefined
+                }
+                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors ${
+                  isBlockedByManager
+                    ? 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed opacity-75'
+                    : 'bg-cyan-700 hover:bg-cyan-800 text-white cursor-pointer'
+                }`}
               >
-                <DollarSign className="w-3.5 h-3.5" />
+                {isBlockedByManager ? <Lock className="w-3.5 h-3.5" /> : <DollarSign className="w-3.5 h-3.5" />}
                 Gerenciar Pedido & Valor
               </button>
             )}
@@ -1257,10 +1275,27 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
           <div className="flex items-center gap-2">
             {isPurchasingUser && onOpenPurchasingEdit && (
               <button
-                onClick={() => onOpenPurchasingEdit(request)}
-                className="px-3 py-1.5 bg-cyan-700 hover:bg-cyan-800 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5"
+                type="button"
+                disabled={isBlockedByManager}
+                onClick={() => {
+                  if (!isBlockedByManager) {
+                    onOpenPurchasingEdit(request);
+                  }
+                }}
+                title={
+                  request.managerApprovalStatus === 'pendente'
+                    ? 'Disponível somente após aprovação do gestor do setor'
+                    : request.managerApprovalStatus === 'reprovado'
+                    ? 'Solicitação reprovada pelo gestor'
+                    : undefined
+                }
+                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 ${
+                  isBlockedByManager
+                    ? 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed opacity-75'
+                    : 'bg-cyan-700 hover:bg-cyan-800 text-white cursor-pointer'
+                }`}
               >
-                <DollarSign className="w-3.5 h-3.5" />
+                {isBlockedByManager ? <Lock className="w-3.5 h-3.5" /> : <DollarSign className="w-3.5 h-3.5" />}
                 <span>Atualizar Cotação / Pedido</span>
               </button>
             )}
