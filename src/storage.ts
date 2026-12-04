@@ -564,19 +564,24 @@ export const storage = {
         return it;
       });
 
-      // Recalcular totais consolidados dos itens selecionados
+      // Recalcular totais consolidados dos itens selecionados (sem duplicar textos iguais)
       const allSelectedQuotes = updatedItems.flatMap(it => it.quotes?.filter(q => q.selected) || []);
       const newTotalPrice = allSelectedQuotes.reduce((acc, q) => acc + (q.totalPrice || 0), 0);
       const newShippingCost = allSelectedQuotes.reduce((acc, q) => acc + (q.shippingCost || 0), 0);
-      const newSupplier = allSelectedQuotes.map(q => q.supplier?.trim()).filter(Boolean).join(', ') || req.supplier;
-      const newPaymentMethod = allSelectedQuotes.map(q => q.paymentMethod?.trim()).filter(Boolean).join(' | ') || req.paymentMethod;
-      const newPaymentTerms = allSelectedQuotes.map(q => q.paymentTerms?.trim()).filter(Boolean).join(' | ') || req.paymentTerms;
-      const newDeliveryDeadline = allSelectedQuotes.map(q => q.deliveryDeadline?.trim()).filter(Boolean).join(' | ') || req.deliveryDeadline;
+      const uniqueJoin = (values: Array<string | undefined>, sep: string) =>
+        Array.from(new Set(values.map(v => v?.trim()).filter((v): v is string => Boolean(v)))).join(sep);
+
+      const newSupplier = uniqueJoin(allSelectedQuotes.map(q => q.supplier), ', ') || req.supplier;
+      const newPaymentMethod = uniqueJoin(allSelectedQuotes.map(q => q.paymentMethod), ' | ') || req.paymentMethod;
+      const newPaymentTerms = uniqueJoin(allSelectedQuotes.map(q => q.paymentTerms), ' | ') || req.paymentTerms;
+      const newDeliveryDeadline = uniqueJoin(allSelectedQuotes.map(q => q.deliveryDeadline), ' | ') || req.deliveryDeadline;
       const newUnitPrice = allSelectedQuotes.length === 1 ? allSelectedQuotes[0].unitPrice : req.unitPrice;
+      const syncedQuotes = updatedItems.flatMap(it => it.quotes || []);
 
       all[index] = {
         ...req,
         items: updatedItems,
+        quotes: syncedQuotes,
         totalPrice: newTotalPrice > 0 ? newTotalPrice : req.totalPrice,
         unitPrice: newUnitPrice,
         shippingCost: newShippingCost,
