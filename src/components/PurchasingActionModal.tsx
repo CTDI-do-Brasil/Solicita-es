@@ -1158,7 +1158,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                   <Award className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="font-bold block">Solicitação Aprovada na Alçada da Diretoria:</span>
+                  <span className="font-bold block">Solicitação Aprovada</span>
                   <p className="text-emerald-800 leading-relaxed text-[11px]">
                     Exibindo exclusivamente o orçamento aprovado para emissão e efetivação da compra pelo comprador.
                   </p>
