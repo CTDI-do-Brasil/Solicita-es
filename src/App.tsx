@@ -1130,6 +1130,7 @@ export default function App() {
         <PurchasingActionModal
           request={purchasingEditRequest}
           buyer={activeModalUser}
+          isDevMode={currentUser.role === 'master'}
           onClose={() => setPurchasingEditRequest(null)}
           onSave={handlePurchasingSaved}
         />

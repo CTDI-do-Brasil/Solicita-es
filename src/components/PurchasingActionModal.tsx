@@ -30,6 +30,7 @@ import {
 interface PurchasingActionModalProps {
   request: PurchaseRequest;
   buyer: User;
+  isDevMode?: boolean;
   onClose: () => void;
   onSave: () => void;
 }
@@ -47,12 +48,114 @@ const QUICK_DELIVERY_TERMS = ['Pronta entrega', '2 a 3 dias úteis', '5 dias út
 
 const generateQuoteId = () => `quote-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
 
+const DEV_QUOTE_HINTS: Array<{
+  match: RegExp;
+  unit: number;
+  ship: number;
+  suppliers: [string, string, string];
+}> = [
+  { match: /sensor/i, unit: 285, ship: 45, suppliers: ['Automação Industrial Paulista Ltda', 'Elétrica & Sensores Brasil', 'TechControl Distribuidora'] },
+  { match: /parafusadeira/i, unit: 640, ship: 60, suppliers: ['Loja do Mecânico Corporativo', 'Ferramentas Sul Industrial', 'PneumaTech Suprimentos'] },
+  { match: /mangueira/i, unit: 78.5, ship: 25, suppliers: ['Loja do Mecânico Corporativo', 'Ferramentas Sul Industrial', 'PneumaTech Suprimentos'] },
+  { match: /concilia|licen/i, unit: 1450, ship: 0, suppliers: ['FinTech Soluções Corporativas Ltda', 'ERP Cloud Brasil S.A.', 'Controller Soft Sistemas'] },
+  { match: /monitor/i, unit: 1290, ship: 55, suppliers: ['KaBuM! Empresas', 'Dell & Periféricos Corporativos', 'Kalunga B2B'] },
+  { match: /calculadora|hp 12c/i, unit: 420, ship: 20, suppliers: ['Kalunga B2B', 'KaBuM! Empresas', 'OfficeMax Suprimentos'] },
+  { match: /certificado|e-cnpj/i, unit: 315, ship: 0, suppliers: ['Serasa Experian Certificação', 'Certisign Autoridade Certificadora', 'Soluti Certificação Digital'] },
+  { match: /token|e-cpf/i, unit: 245, ship: 28, suppliers: ['Certisign Autoridade Certificadora', 'Serasa Experian Certificação', 'Soluti Certificação Digital'] },
+  { match: /onboarding|boas-vindas|mochila/i, unit: 138, ship: 75, suppliers: ['Premium Brindes Corporativos', 'BrindeTech Personalizados', 'Kalunga B2B'] },
+  { match: /crach|pvc/i, unit: 185, ship: 30, suppliers: ['IDCard Soluções em Acesso', 'Premium Brindes Corporativos', 'Kalunga B2B'] },
+  { match: /protetor|abafador/i, unit: 64, ship: 48, suppliers: ['EPI Seguro Industrial Ltda', 'Segurança Total Distribuidora', '3M Parceiro Autorizado'] },
+  { match: /óculos|oculos/i, unit: 19.5, ship: 22, suppliers: ['EPI Seguro Industrial Ltda', 'Segurança Total Distribuidora', 'ProtegeMax EPIs'] },
+  { match: /mult[ií]metro|fluke/i, unit: 2450, ship: 65, suppliers: ['Instrutemp Instrumentação Ltda', 'Fluke Distribuidora Oficial', 'Loja do Mecânico Corporativo'] },
+  { match: /chave|gedore|vde/i, unit: 389, ship: 30, suppliers: ['Loja do Mecânico Corporativo', 'Gedore Industrial Distribuidora', 'Ferramentas Brasil B2B'] },
+  { match: /esta[cç][aã]o|solda|smd/i, unit: 1390, ship: 70, suppliers: ['Usinainfo Eletrônica Ltda', 'Farnell NewTech Brasil', 'LabEquip Engenharia'] },
+  { match: /microsc[oó]pio/i, unit: 2680, ship: 95, suppliers: ['LabEquip Engenharia', 'Usinainfo Eletrônica Ltda', 'OpticTech Instrumentos'] },
+  { match: /patch cord|cabo/i, unit: 24.9, ship: 35, suppliers: ['TecnoSupply Distribuidora Ltda', 'KaBuM! Empresas', 'NetworkPro Infraestrutura'] },
+  { match: /switch/i, unit: 2690, ship: 50, suppliers: ['TecnoSupply Distribuidora Ltda', 'NetworkPro Infraestrutura', 'Cisco & Redes Brasil'] },
+  { match: /papel|sulfite|chamex/i, unit: 249, ship: 60, suppliers: ['Kalunga B2B', 'Papelaria Central Corporativa', 'OfficeMax Suprimentos'] },
+  { match: /toner/i, unit: 395, ship: 25, suppliers: ['Kalunga B2B', 'PrintSupply Distribuidora', 'OfficeMax Suprimentos'] },
+  { match: /videoconfer|rally|logitech/i, unit: 18900, ship: 120, suppliers: ['AV Solutions Corporativo Ltda', 'TecnoSupply Distribuidora Ltda', 'Dell & Colaboração B2B'] },
+];
+
+const buildSimulatedQuotesForItem = (item: ItemQuotesState, itemIndex: number): ProductQuote[] => {
+  const hint = DEV_QUOTE_HINTS.find(h => h.match.test(item.itemName));
+  const jitter = 0.96 + Math.random() * 0.08;
+  const baseUnit = (hint ? hint.unit : 280 + itemIndex * 115) * jitter;
+  const baseShip = hint ? hint.ship : 45;
+  const suppliers: [string, string, string] = hint
+    ? hint.suppliers
+    : ['Suprimentos Industriais Paulista', 'Kalunga B2B', 'Distribuidora Nacional Ltda'];
+
+  const qty = Math.max(1, Number(item.itemQuantity) || 1);
+  const now = new Date().toISOString();
+
+  const unit1 = Number(baseUnit.toFixed(2));
+  const ship1 = Number(baseShip.toFixed(2));
+  const total1 = Number((unit1 * qty + ship1).toFixed(2));
+
+  const unit2 = Number((baseUnit * 1.07).toFixed(2));
+  const ship2 = Number((baseShip * 0.75).toFixed(2));
+  const total2 = Number((unit2 * qty + ship2).toFixed(2));
+
+  const unit3 = Number((baseUnit * 1.14).toFixed(2));
+  const ship3 = 0;
+  const total3 = Number((unit3 * qty + ship3).toFixed(2));
+
+  return [
+    {
+      id: generateQuoteId(),
+      itemId: item.itemId,
+      supplier: suppliers[0],
+      unitPrice: unit1,
+      shippingCost: ship1,
+      totalPrice: total1,
+      paymentMethod: 'Boleto faturado',
+      paymentTerms: '30 dias',
+      deliveryDeadline: '5 dias úteis',
+      notes: 'Melhor custo-benefício negociado (simulação DEV).',
+      selected: true,
+      createdAt: now,
+    },
+    {
+      id: generateQuoteId(),
+      itemId: item.itemId,
+      supplier: suppliers[1],
+      unitPrice: unit2,
+      shippingCost: ship2,
+      totalPrice: total2,
+      paymentMethod: 'PIX',
+      paymentTerms: 'À vista',
+      deliveryDeadline: '2 a 3 dias úteis',
+      notes: 'Entrega mais rápida com valor intermediário.',
+      selected: false,
+      createdAt: now,
+    },
+    {
+      id: generateQuoteId(),
+      itemId: item.itemId,
+      supplier: suppliers[2],
+      unitPrice: unit3,
+      shippingCost: ship3,
+      totalPrice: total3,
+      paymentMethod: 'Cartão de crédito',
+      paymentTerms: '15 dias',
+      deliveryDeadline: '10 dias úteis',
+      notes: 'Frete grátis, porém preço unitário superior.',
+      selected: false,
+      createdAt: now,
+    },
+  ];
+};
+
 export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
   request,
   buyer,
+  isDevMode = false,
   onClose,
   onSave,
 }) => {
+  const showDevSimulator = isDevMode || buyer.role === 'master';
+  const [devSimFeedback, setDevSimFeedback] = useState<string>('');
   const releaseInfo = getRequestPurchaseReleaseInfo(request);
   const isApproved =
     releaseInfo.isReleased ||
@@ -269,6 +372,34 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     });
   };
 
+  const handleSimulateAllQuotes = () => {
+    setItemsQuotes(prev =>
+      prev.map((item, idx) => ({
+        ...item,
+        quotes: buildSimulatedQuotesForItem(item, idx),
+      }))
+    );
+    setError('');
+    setDevSimFeedback(
+      `✓ ${itemsQuotes.length} ${itemsQuotes.length === 1 ? 'produto preenchido' : 'produtos preenchidos'} com 3 cotações e valores simulados! Confira os campos e salve quando quiser.`
+    );
+    setTimeout(() => setDevSimFeedback(''), 5000);
+  };
+
+  const handleSimulateItemQuotes = (itemIndex: number) => {
+    setItemsQuotes(prev =>
+      prev.map((item, idx) =>
+        idx === itemIndex
+          ? { ...item, quotes: buildSimulatedQuotesForItem(item, idx) }
+          : item
+      )
+    );
+    setError('');
+    const targetName = itemsQuotes[itemIndex]?.itemName || `Item #${itemIndex + 1}`;
+    setDevSimFeedback(`✓ 3 cotações simuladas preenchidas para "${targetName}"!`);
+    setTimeout(() => setDevSimFeedback(''), 4000);
+  };
+
   // Helper to remove a quote
   const handleRemoveQuote = (itemIndex: number, quoteIndex: number) => {
     if (isApproved) return;
@@ -432,17 +563,47 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-cyan-300 hover:text-white hover:bg-cyan-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {showDevSimulator && !isApproved && (
+              <button
+                type="button"
+                onClick={handleSimulateAllQuotes}
+                className="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+                title="Preenche automaticamente todos os produtos com 3 cotações concorrentes e valores simulados (Modo DEV)"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-slate-950" />
+                <span>Simular Valores & Cotações (DEV)</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-cyan-300 hover:text-white hover:bg-cyan-800 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Content */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
           
+          {/* DEV Simulation Feedback */}
+          {devSimFeedback && (
+            <div className="p-3 bg-emerald-50 border-2 border-emerald-300 text-emerald-900 rounded-xl text-xs font-bold flex items-center justify-between gap-2 animate-in fade-in">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{devSimFeedback}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDevSimFeedback('')}
+                className="text-emerald-700 hover:text-emerald-950 text-xs font-bold px-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {/* Error Callout */}
           {error && (
             <div className="p-3.5 bg-rose-50 border-2 border-rose-300 text-rose-800 rounded-xl text-xs font-semibold flex items-center gap-2.5 animate-in fade-in">
@@ -622,10 +783,23 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                   Orçamento Oficial Homologado
                 </span>
               ) : (
-                <span className="text-xs text-cyan-800 font-semibold bg-cyan-50 px-2 py-0.5 rounded-full border border-cyan-200 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-cyan-600" />
-                  Permite múltiplos orçamentos concorrentes
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {showDevSimulator && (
+                    <button
+                      type="button"
+                      onClick={handleSimulateAllQuotes}
+                      className="px-3 py-1 text-xs font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 border border-amber-500 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                      title="Preencher todos os produtos abaixo com 3 cotações simuladas"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Simular Todos os Valores (DEV)</span>
+                    </button>
+                  )}
+                  <span className="text-xs text-cyan-800 font-semibold bg-cyan-50 px-2 py-0.5 rounded-full border border-cyan-200 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-cyan-600" />
+                    Permite múltiplos orçamentos concorrentes
+                  </span>
+                </div>
               )}
             </div>
 
@@ -674,15 +848,28 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                         {isApproved ? '1 orçamento aprovado' : `${item.quotes.length} ${item.quotes.length === 1 ? 'orçamento' : 'orçamentos cadastrados'}`}
                       </span>
                       {!isApproved && (
-                        <button
-                          type="button"
-                          onClick={() => handleAddQuote(itemIdx)}
-                          className="flex items-center gap-1 px-3 py-1 text-xs font-bold text-cyan-800 bg-cyan-100 hover:bg-cyan-200 border border-cyan-300 rounded-lg transition-colors cursor-pointer"
-                          title="Incluir mais um orçamento para este produto"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Adicionar Orçamento</span>
-                        </button>
+                        <>
+                          {showDevSimulator && (
+                            <button
+                              type="button"
+                              onClick={() => handleSimulateItemQuotes(itemIdx)}
+                              className="flex items-center gap-1 px-2.5 py-1 text-xs font-extrabold text-amber-950 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg transition-colors cursor-pointer"
+                              title="Simular 3 cotações com valores realistas para este item (Modo DEV)"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                              <span>Simular (DEV)</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleAddQuote(itemIdx)}
+                            className="flex items-center gap-1 px-3 py-1 text-xs font-bold text-cyan-800 bg-cyan-100 hover:bg-cyan-200 border border-cyan-300 rounded-lg transition-colors cursor-pointer"
+                            title="Incluir mais um orçamento para este produto"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Adicionar Orçamento</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
