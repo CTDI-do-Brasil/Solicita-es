@@ -102,10 +102,18 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue';
 
-  // Permissão para selecionar cotação vencedora: Aprovadores (Fernando, Eduardo, Luiz), Gestor, Compras ou Master
-  // Apenas disponível enquanto a solicitação NÃO estiver aprovada/concluída
+  // Regra de alçada: após o 1º Aprovador (Fernando) escolher e aprovar o orçamento,
+  // as demais opções são ocultadas e travadas para o 2º (Eduardo) e 3º (Luiz) aprovadores.
+  const isQuoteLockedByFirstApprover =
+    request.approvals?.fernando?.status === 'aprovado' ||
+    currentStep === 'Eduardo' ||
+    currentStep === 'Luiz';
+
+  const showOnlySelectedQuote = isApproved || isQuoteLockedByFirstApprover;
+
+  // Permissão para selecionar cotação vencedora: apenas antes da aprovação do 1º aprovador e conclusão
   const canSelectQuote = 
-    !isApproved && (
+    !showOnlySelectedQuote && (
       currentUser.role === 'master' || 
       currentUser.role === 'compras' || 
       currentUser.role === 'aprovador' || 
@@ -590,12 +598,21 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 <div className="space-y-0.5">
                   <span className="text-xs font-bold text-cyan-950 uppercase tracking-wider flex items-center gap-1.5">
                     <FileText className="w-4 h-4 text-cyan-700" />
-                    {isApproved ? 'Orçamento Aprovado da Solicitação' : 'Orçamentos & Cotações Realizadas por Compras'}
+                    {isApproved
+                      ? 'Orçamento Aprovado da Solicitação'
+                      : isQuoteLockedByFirstApprover
+                        ? 'Orçamento Escolhido pelo 1º Aprovador (Fernando)'
+                        : 'Orçamentos & Cotações Realizadas por Compras'}
                   </span>
                   {isApproved ? (
                     <p className="text-[11px] text-emerald-800 font-semibold flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                       Cotação homologada e 100% aprovada pela diretoria para emissão do pedido.
+                    </p>
+                  ) : isQuoteLockedByFirstApprover ? (
+                    <p className="text-[11px] text-emerald-800 font-semibold flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      Opção já definida pelo 1º aprovador (Fernando). Demais cotações ocultadas para esta etapa.
                     </p>
                   ) : canSelectQuote ? (
                     <p className="text-[11px] text-cyan-800 font-medium">
@@ -604,9 +621,13 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   ) : null}
                 </div>
                 <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full self-start sm:self-auto ${
-                  isApproved ? 'bg-emerald-200 text-emerald-900 border border-emerald-300' : 'bg-cyan-200 text-cyan-900'
+                  showOnlySelectedQuote ? 'bg-emerald-200 text-emerald-900 border border-emerald-300' : 'bg-cyan-200 text-cyan-900'
                 }`}>
-                  {isApproved ? 'Aprovado & Homologado' : 'Transparência & Compliance'}
+                  {isApproved
+                    ? 'Aprovado & Homologado'
+                    : isQuoteLockedByFirstApprover
+                      ? 'Escolhido por Fernando'
+                      : 'Transparência & Compliance'}
                 </span>
               </div>
 
@@ -621,7 +642,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
               {request.items && request.items.some(i => i.quotes && i.quotes.length > 0) ? (
                 <div className="space-y-3">
                   {request.items.map((it, idx) => {
-                    const itemQuotesToRender = isApproved
+                    const itemQuotesToRender = showOnlySelectedQuote
                       ? (it.quotes?.filter(q => q.selected).length ? it.quotes.filter(q => q.selected) : (it.quotes?.[0] ? [it.quotes[0]] : []))
                       : (it.quotes || []);
 
@@ -630,7 +651,11 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                         <div className="font-bold text-slate-800 flex items-center justify-between">
                           <span>Item #{idx + 1}: {it.name} ({it.quantity} {it.unit})</span>
                           <span className="text-slate-500 font-normal">
-                            {isApproved ? '1 cotação aprovada' : `${it.quotes?.length || 0} cotações`}
+                            {isApproved
+                              ? '1 cotação aprovada'
+                              : isQuoteLockedByFirstApprover
+                                ? '1 opção escolhida'
+                                : `${it.quotes?.length || 0} cotações`}
                           </span>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -722,7 +747,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
               ) : (
                 /* Cotações do produto / requisição geral */
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                  {(isApproved
+                  {(showOnlySelectedQuote
                     ? (request.quotes?.filter(q => q.selected).length ? request.quotes.filter(q => q.selected) : (request.quotes?.[0] ? [request.quotes[0]] : []))
                     : (request.quotes || [])
                   ).map((q, qIdx) => (

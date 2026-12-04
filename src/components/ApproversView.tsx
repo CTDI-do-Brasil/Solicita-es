@@ -1456,6 +1456,15 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       req.purchaseStatus === 'reprovado_aprovadores' ||
                       req.purchaseStatus === 'cancelado';
 
+                    // Regra de alçada: após o 1º Aprovador (Fernando) aprovar e escolher a melhor opção,
+                    // as demais opções de orçamento não aparecem mais para o 2º (Eduardo) e 3º (Luiz) aprovadores.
+                    const isLockedByFirstApprover =
+                      approvals?.fernando?.status === 'aprovado' ||
+                      currentStep === 'Eduardo' ||
+                      currentStep === 'Luiz';
+
+                    const showOnlyWinningQuote = isFinalized || isLockedByFirstApprover;
+
                     const hasItemQuotes = Boolean(
                       req.items && req.items.some(it => it.quotes && it.quotes.length > 0)
                     );
@@ -1502,26 +1511,36 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                               <Award className="w-4 h-4 text-emerald-600" />
                               {isFinalized
                                 ? 'Orçamento Homologado do Pedido'
-                                : groups.length > 1
-                                  ? `Escolha 1 Orçamento para Cada Produto (${groups.length} produtos)`
-                                  : 'Escolha o Orçamento para Aprovação'}
+                                : isLockedByFirstApprover
+                                  ? 'Orçamento Escolhido pelo 1º Aprovador (Fernando)'
+                                  : groups.length > 1
+                                    ? `Escolha 1 Orçamento para Cada Produto (${groups.length} produtos)`
+                                    : 'Escolha o Orçamento para Aprovação'}
                             </h4>
                             <p className="text-[11px] text-slate-500 mt-0.5">
                               {isFinalized
                                 ? 'Orçamento vencedor confirmado para este pedido.'
-                                : 'Compare fornecedor, preço, frete e condições abaixo e clique no orçamento desejado antes de aprovar.'}
+                                : isLockedByFirstApprover
+                                  ? 'O 1º aprovador (Fernando) já escolheu a melhor opção. As demais cotações não são exibidas para o 2º e 3º aprovadores.'
+                                  : 'Compare fornecedor, preço, frete e condições abaixo e clique no orçamento desejado antes de aprovar.'}
                             </p>
                           </div>
-                          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 self-start sm:self-auto shrink-0">
+                          <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border self-start sm:self-auto shrink-0 ${
+                            showOnlyWinningQuote
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                              : 'bg-white border-slate-200 text-slate-700'
+                          }`}>
                             {isFinalized
                               ? `${groups.length} ${groups.length === 1 ? 'item aprovado' : 'itens aprovados'}`
-                              : `${totalQuotesCount} ${totalQuotesCount === 1 ? 'orçamento' : 'orçamentos'} em análise`}
+                              : isLockedByFirstApprover
+                                ? 'Opção definida por Fernando'
+                                : `${totalQuotesCount} ${totalQuotesCount === 1 ? 'orçamento' : 'orçamentos'} em análise`}
                           </span>
                         </div>
 
                         <div className="space-y-4">
                           {groups.map((group, gIdx) => {
-                            const visibleQuotes = isFinalized
+                            const visibleQuotes = showOnlyWinningQuote
                               ? (() => {
                                   const winners = group.quotes.filter(q => q.selected);
                                   return winners.length > 0 ? [winners[0]] : group.quotes.slice(0, 1);
@@ -1569,7 +1588,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                     </div>
                                   </div>
 
-                                  {!isFinalized && visibleQuotes.length > 1 && (
+                                  {!showOnlyWinningQuote && visibleQuotes.length > 1 && (
                                     <span className="text-[11px] font-semibold text-cyan-800 bg-cyan-50 border border-cyan-200 px-2.5 py-0.5 rounded-full">
                                       {visibleQuotes.length} opções disponíveis
                                     </span>
@@ -1577,18 +1596,24 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                 </div>
 
                                 {/* Side-by-Side Quote Cards */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                                <div
+                                  className={`grid gap-3 ${
+                                    visibleQuotes.length === 1
+                                      ? 'grid-cols-1 max-w-xl'
+                                      : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+                                  }`}
+                                >
                                   {visibleQuotes.map((q, qIdx) => {
-                                    const isSelected = Boolean(q.selected);
+                                    const isSelected = Boolean(q.selected) || showOnlyWinningQuote;
                                     const isLowest =
-                                      !isFinalized &&
+                                      !showOnlyWinningQuote &&
                                       visibleQuotes.length > 1 &&
                                       minTotal !== null &&
                                       q.totalPrice === minTotal;
 
                                     const handlePickQuote = (e: React.MouseEvent) => {
                                       e.stopPropagation();
-                                      if (isFinalized || isSelected) return;
+                                      if (showOnlyWinningQuote || isSelected) return;
                                       const ok = storage.selectWinningQuote(req.id, q.id, currentUser, group.itemId);
                                       if (ok) {
                                         setActionSuccessMsg(
@@ -1605,7 +1630,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                         className={`rounded-xl border-2 p-3.5 flex flex-col justify-between gap-3 transition-all ${
                                           isSelected
                                             ? 'bg-emerald-50/70 border-emerald-500 ring-2 ring-emerald-500/15 shadow-xs'
-                                            : isFinalized
+                                            : showOnlyWinningQuote
                                               ? 'bg-slate-50 border-slate-200'
                                               : 'bg-white border-slate-200 hover:border-cyan-400 hover:bg-cyan-50/20 cursor-pointer hover:shadow-xs'
                                         }`}
@@ -1625,7 +1650,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                               </div>
                                               <div className="min-w-0">
                                                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                                  Opção {qIdx + 1}
+                                                  {showOnlyWinningQuote ? 'Orçamento Escolhido' : `Opção ${qIdx + 1}`}
                                                 </div>
                                                 <div className="text-sm font-bold text-slate-900 leading-snug break-words">
                                                   {q.supplier || `Fornecedor #${qIdx + 1}`}
@@ -1708,7 +1733,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                         </div>
 
                                         {/* Explicit Action Button */}
-                                        {!isFinalized ? (
+                                        {!showOnlyWinningQuote ? (
                                           <button
                                             type="button"
                                             onClick={handlePickQuote}
@@ -1730,7 +1755,11 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                         ) : (
                                           <div className="w-full py-1.5 px-3 rounded-lg bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5">
                                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                                            <span>Orçamento Homologado</span>
+                                            <span>
+                                              {isFinalized
+                                                ? 'Orçamento Homologado'
+                                                : 'Escolhido pelo 1º Aprovador'}
+                                            </span>
                                           </div>
                                         )}
                                       </div>

@@ -540,6 +540,14 @@ export const storage = {
     if (index === -1) return false;
 
     const req = all[index];
+    // Regra de alçada: após aprovação do 1º aprovador (Fernando), a escolha do orçamento fica travada
+    if (
+      req.approvals?.fernando?.status === 'aprovado' &&
+      req.purchaseStatus !== 'reprovado_aprovadores' &&
+      req.purchaseStatus !== 'em_cotacao'
+    ) {
+      return false;
+    }
     let updatedQuotes = req.quotes ? [...req.quotes] : [];
     let updatedItems = req.items ? [...req.items] : undefined;
 
