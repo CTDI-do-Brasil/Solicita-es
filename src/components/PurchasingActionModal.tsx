@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { User, PurchaseRequest, PurchaseOrderStatus, ProductQuote, RequestItem, PAYMENT_METHODS, InvoiceAttachment } from '../types';
 import { storage } from '../storage';
 import { api } from '../services/api';
-import { formatCurrency, formatDate, getSectorColor, getRequestPurchaseReleaseInfo } from '../utils';
+import { formatCurrency, formatDate, getSectorColor, getRequestPurchaseReleaseInfo, getPurchaseStatusInfo } from '../utils';
 import { 
   X, 
   ShoppingBag, 
@@ -24,7 +24,10 @@ import {
   UserCheck,
   Building2,
   FileText,
-  Wallet
+  Wallet,
+  Truck,
+  ArrowRight,
+  XCircle
 } from 'lucide-react';
 
 interface PurchasingActionModalProps {
@@ -265,11 +268,28 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue';
 
-  const [status, setStatus] = useState<PurchaseOrderStatus>(
-    request.purchaseStatus === 'aguardando_aprovacao_gestor' || request.purchaseStatus === 'recebido_em_compras'
-      ? 'em_cotacao'
-      : request.purchaseStatus
-  );
+  const computeAutoInitialStatus = (): PurchaseOrderStatus => {
+    if (isApproved) {
+      if (
+        request.purchaseStatus === 'compra_realizada' ||
+        request.purchaseStatus === 'em_transito' ||
+        request.purchaseStatus === 'pedido_em_atraso' ||
+        request.purchaseStatus === 'entregue' ||
+        request.purchaseStatus === 'cancelado'
+      ) {
+        return request.purchaseStatus;
+      }
+      // 100% aprovado pela Diretoria -> Pedido de Compra Emitido automaticamente
+      return 'pedido_emitido';
+    }
+    if (request.purchaseStatus === 'em_aprovacao') return 'em_aprovacao';
+    if (request.purchaseStatus === 'cancelado') return 'cancelado';
+    // Recebido em Compras / reprovado / cotando -> Em Cotação com Fornecedores automaticamente
+    return 'em_cotacao';
+  };
+
+  const [status, setStatus] = useState<PurchaseOrderStatus>(computeAutoInitialStatus);
+  const [autoStatusNote, setAutoStatusNote] = useState<string>('');
 
   // Initialize items and quotes
   // IMPORTANTE: Se a solicitação já foi aprovada, exibe SOMENTE o orçamento aprovado para o comprador
@@ -388,6 +408,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     try {
       const uploaded = await api.uploadInvoices(request.id, files, buyer.name);
       setInvoices(prev => [...prev, ...uploaded]);
+      if (uploaded.length > 0 && isApproved && status === 'pedido_emitido') {
+        setStatus('compra_realizada');
+        setAutoStatusNote('Status atualizado automaticamente para "Compra Realizada" ao anexar Nota Fiscal.');
+      }
     } catch (err) {
       console.error('Erro ao anexar arquivo(s):', err);
     } finally {
@@ -517,13 +541,16 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     });
   };
 
-  // Compute consolidated values from selected quotes
+  // Compute consolidated values from selected quotes (sem duplicar textos iguais)
   const selectedQuotes = itemsQuotes.map(it => it.quotes.find(q => q.selected) || it.quotes[0]);
   const consolidatedTotalPrice = selectedQuotes.reduce((acc, q) => acc + (q?.totalPrice || 0), 0);
-  const primarySupplier = selectedQuotes.map(q => q?.supplier?.trim()).filter(Boolean).join(', ') || '';
-  const primaryPaymentMethod = selectedQuotes.map(q => q?.paymentMethod?.trim()).filter(Boolean).join(' | ') || '';
-  const primaryPaymentTerms = selectedQuotes.map(q => q?.paymentTerms?.trim()).filter(Boolean).join(' | ') || '';
-  const primaryDeliveryDeadline = selectedQuotes.map(q => q?.deliveryDeadline?.trim()).filter(Boolean).join(' | ') || '';
+  const uniqueJoin = (values: Array<string | undefined>, sep: string) =>
+    Array.from(new Set(values.map(v => v?.trim()).filter((v): v is string => Boolean(v)))).join(sep);
+
+  const primarySupplier = uniqueJoin(selectedQuotes.map(q => q?.supplier), ', ');
+  const primaryPaymentMethod = uniqueJoin(selectedQuotes.map(q => q?.paymentMethod), ' | ');
+  const primaryPaymentTerms = uniqueJoin(selectedQuotes.map(q => q?.paymentTerms), ' | ');
+  const primaryDeliveryDeadline = uniqueJoin(selectedQuotes.map(q => q?.deliveryDeadline), ' | ');
 
   // Flattened quotes for storage
   const allQuotes = itemsQuotes.flatMap(it => it.quotes);
@@ -578,7 +605,11 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
         paymentMethod: primaryPaymentMethod || undefined,
         paymentTerms: primaryPaymentTerms || undefined,
         deliveryDeadline: primaryDeliveryDeadline || undefined,
-        purchaseDate: request.purchaseDate || undefined,
+        purchaseDate:
+          request.purchaseDate ||
+          (status === 'compra_realizada' || status === 'em_transito' || status === 'entregue'
+            ? new Date().toISOString().split('T')[0]
+            : undefined),
         expectedDeliveryDate: request.expectedDeliveryDate || undefined,
         purchasingNotes: purchasingNotes.trim(),
         quotes: allQuotes,
@@ -624,7 +655,11 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
         paymentMethod: primaryPaymentMethod || undefined,
         paymentTerms: primaryPaymentTerms || undefined,
         deliveryDeadline: primaryDeliveryDeadline || undefined,
-        purchaseDate: request.purchaseDate || undefined,
+        purchaseDate:
+          request.purchaseDate ||
+          (status === 'compra_realizada' || status === 'em_transito' || status === 'entregue'
+            ? new Date().toISOString().split('T')[0]
+            : undefined),
         expectedDeliveryDate: request.expectedDeliveryDate || undefined,
         purchasingNotes: purchasingNotes.trim(),
         quotes: allQuotes,
@@ -844,29 +879,243 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
             </div>
           </div>
 
-          {/* Status Selector */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-              Status Operacional do Pedido <span className="text-rose-500">*</span>
-            </label>
-            <select
-              id="buyer-order-status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as PurchaseOrderStatus)}
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-hidden font-medium"
-            >
-              <option value="recebido_em_compras">Recebido em Compras (Aguardando Cotação)</option>
-              <option value="em_cotacao">Em Cotação com Fornecedores</option>
-              <option value="em_aprovacao">Em Aprovação Diretoria</option>
-              <option value="pedido_emitido">Pedido de Compra Emitido (Ordem Gerada)</option>
-              <option value="compra_realizada">Compra Realizada (Faturado / Pago)</option>
-              <option value="em_transito">Em Trânsito / Em Transporte</option>
-              <option value="pedido_em_atraso">Pedido em Atraso (Entrega em Atraso)</option>
-              <option value="entregue">Entregue no Setor Solicitante</option>
-              <option value="reprovado_aprovadores">Reprovado por Aprovador</option>
-              <option value="cancelado">Cancelado / Sem Fornecedor</option>
-            </select>
-          </div>
+          {/* STATUS OPERACIONAL AUTOMÁTICO POR ETAPA */}
+          {(() => {
+            const currentStatusInfo = getPurchaseStatusInfo(status);
+            const postApprovalSteps: Array<{
+              key: PurchaseOrderStatus;
+              label: string;
+              shortDesc: string;
+            }> = [
+              { key: 'pedido_emitido', label: 'Pedido Emitido', shortDesc: 'Aprovado (3/3)' },
+              { key: 'compra_realizada', label: 'Compra Realizada', shortDesc: 'Faturado / Pago' },
+              { key: 'em_transito', label: 'Em Trânsito', shortDesc: 'Em transporte' },
+              { key: 'entregue', label: 'Entregue', shortDesc: 'Recebido no setor' },
+            ];
+            const currentPostIdx = postApprovalSteps.findIndex(s => s.key === status);
+            const nextPostStep =
+              isApproved && currentPostIdx >= 0 && currentPostIdx < postApprovalSteps.length - 1
+                ? postApprovalSteps[currentPostIdx + 1]
+                : null;
+
+            return (
+              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/80 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                      Status Operacional do Pedido
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-800 border border-cyan-200">
+                      Automático por etapa
+                    </span>
+                  </div>
+
+                  <span
+                    id="buyer-order-status"
+                    className={`text-xs font-bold px-3 py-1 rounded-full border ${currentStatusInfo.bgClass} ${currentStatusInfo.colorClass} ${currentStatusInfo.borderClass}`}
+                  >
+                    {currentStatusInfo.label}
+                  </span>
+                </div>
+
+                {!isApproved ? (
+                  /* ETAPA PRÉ-APROVAÇÃO: Fluxo automático (Recebido -> Em Cotação -> Em Aprovação Diretoria) */
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                      <div className="p-2.5 rounded-xl border bg-emerald-50/70 border-emerald-200 text-emerald-900 flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <div>
+                          <div className="font-bold">1. Recebido em Compras</div>
+                          <div className="text-[10px] text-emerald-700">Liberado pelo Gestor</div>
+                        </div>
+                      </div>
+
+                      <div
+                        className={`p-2.5 rounded-xl border flex items-center gap-2 ${
+                          status === 'em_aprovacao'
+                            ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                            : status === 'em_cotacao'
+                              ? 'bg-cyan-50 border-cyan-400 ring-2 ring-cyan-100 text-cyan-950'
+                              : 'bg-white border-slate-200 text-slate-500'
+                        }`}
+                      >
+                        {status === 'em_aprovacao' ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        ) : (
+                          <Clock className="w-4 h-4 text-cyan-600 shrink-0" />
+                        )}
+                        <div>
+                          <div className="font-bold">2. Em Cotação</div>
+                          <div className="text-[10px] opacity-80">
+                            {status === 'em_aprovacao' ? 'Cotações registradas' : 'Etapa atual automática'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        className={`p-2.5 rounded-xl border flex items-center gap-2 ${
+                          status === 'em_aprovacao'
+                            ? 'bg-purple-50 border-purple-400 ring-2 ring-purple-100 text-purple-950'
+                            : 'bg-white border-slate-200 text-slate-400'
+                        }`}
+                      >
+                        <FileCheck2
+                          className={`w-4 h-4 shrink-0 ${
+                            status === 'em_aprovacao' ? 'text-purple-600' : 'text-slate-400'
+                          }`}
+                        />
+                        <div>
+                          <div className="font-bold">3. Aprovação Diretoria</div>
+                          <div className="text-[10px] opacity-80">
+                            {status === 'em_aprovacao'
+                              ? 'Na alçada (Fernando ➔ Eduardo ➔ Luiz)'
+                              : 'Ao clicar em "Enviar p/ Aprovadores"'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
+                      <span>
+                        {status === 'cancelado'
+                          ? 'Solicitação marcada como Cancelada. Informe o motivo nas observações abaixo e salve.'
+                          : status === 'em_aprovacao'
+                            ? 'Aguardando os 3 aprovadores. Ao concluir a 3ª aprovação, o status muda automaticamente para Pedido Emitido.'
+                            : 'O status já está preenchido como Em Cotação. Ao enviar para a Diretoria, ele muda automaticamente para Em Aprovação.'}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setStatus(
+                            status === 'cancelado'
+                              ? request.purchaseStatus === 'em_aprovacao'
+                                ? 'em_aprovacao'
+                                : 'em_cotacao'
+                              : 'cancelado'
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer shrink-0 flex items-center gap-1 ${
+                          status === 'cancelado'
+                            ? 'bg-slate-200 hover:bg-slate-300 text-slate-800 border-slate-300'
+                            : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-200'
+                        }`}
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>{status === 'cancelado' ? 'Desfazer Cancelamento' : 'Cancelar Solicitação'}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  /* ETAPA PÓS-APROVAÇÃO: Somente etapas válidas de efetivação e entrega */
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {postApprovalSteps.map((step, idx) => {
+                        const isActive = status === step.key;
+                        const isPassed = currentPostIdx > idx;
+                        return (
+                          <button
+                            key={step.key}
+                            type="button"
+                            onClick={() => {
+                              setStatus(step.key);
+                              setAutoStatusNote('');
+                            }}
+                            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                              isActive
+                                ? 'bg-cyan-700 border-cyan-700 text-white shadow-xs ring-2 ring-cyan-200'
+                                : isPassed
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900 hover:bg-emerald-100/70'
+                                  : 'bg-white border-slate-200 text-slate-700 hover:border-cyan-400 hover:bg-cyan-50/40'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1 text-xs font-bold">
+                              <span>
+                                {idx + 1}. {step.label}
+                              </span>
+                              {(isActive || isPassed) && (
+                                <CheckCircle2
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    isActive ? 'text-cyan-200' : 'text-emerald-600'
+                                  }`}
+                                />
+                              )}
+                            </div>
+                            <div
+                              className={`text-[10px] mt-0.5 ${
+                                isActive ? 'text-cyan-100' : isPassed ? 'text-emerald-700' : 'text-slate-500'
+                              }`}
+                            >
+                              {step.shortDesc}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {nextPostStep && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStatus(nextPostStep.key);
+                              setAutoStatusNote('');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                          >
+                            <span>Avançar para: {nextPostStep.label}</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatus(status === 'pedido_em_atraso' ? 'em_transito' : 'pedido_em_atraso');
+                            setAutoStatusNote('');
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1 ${
+                            status === 'pedido_em_atraso'
+                              ? 'bg-rose-600 text-white border-rose-600'
+                              : 'bg-white hover:bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          <Truck className="w-3.5 h-3.5" />
+                          <span>{status === 'pedido_em_atraso' ? 'Em Atraso (Ativo)' : 'Marcar Atraso'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatus(status === 'cancelado' ? 'pedido_emitido' : 'cancelado');
+                            setAutoStatusNote('');
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1 ${
+                            status === 'cancelado'
+                              ? 'bg-slate-700 text-white border-slate-700'
+                              : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>{status === 'cancelado' ? 'Desfazer Cancelamento' : 'Cancelar'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {autoStatusNote && (
+                      <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-semibold flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>{autoStatusNote}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* SECTION: PRODUTOS E MÚLTIPLOS ORÇAMENTOS POR PRODUTO */}
           <div className="space-y-6">

@@ -747,14 +747,19 @@ export const storage = {
         notes: notes || 'Aprovação final concedida.'
       });
 
-      // Fully approved by all 3! Advance purchaseStatus to pedido_emitido
-      all[index].purchaseStatus = 'pedido_emitido';
+      // Aprovação 100% concluída (3/3): avança automaticamente para Pedido de Compra Emitido
+      req.purchaseStatus = 'pedido_emitido';
+      if (!req.purchaseOrderNumber) {
+        req.purchaseOrderNumber = `OC-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
+      }
     }
 
     ap.history = history;
     all[index] = {
       ...req,
       approvals: ap,
+      purchaseStatus: req.purchaseStatus,
+      purchaseOrderNumber: req.purchaseOrderNumber,
       updatedAt: now,
     };
 
