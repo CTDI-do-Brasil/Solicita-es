@@ -1550,7 +1550,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                               <div className="text-rose-700 italic mt-0.5">"{approvals.eduardo.notes}"</div>
                             </div>
                           ) : currentStep === 'Eduardo' ? (
-                            <span className="text-indigo-800">Aguardando validação de fluxo/budget</span>
+                            <span className="text-indigo-800">Aguardando validação</span>
                           ) : (
                             <span className="text-slate-400 italic">Aguardando Fernando</span>
                           )}
