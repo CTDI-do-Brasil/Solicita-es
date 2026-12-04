@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { User, PurchaseRequest, PurchaseOrderStatus, ProductQuote, RequestItem, PAYMENT_METHODS, InvoiceAttachment } from '../types';
 import { storage } from '../storage';
 import { api } from '../services/api';
@@ -47,6 +47,102 @@ const QUICK_PAYMENT_TERMS = ['À vista', '15 dias', '30 dias'];
 const QUICK_DELIVERY_TERMS = ['Pronta entrega', '2 a 3 dias úteis', '5 dias úteis', '10 dias úteis', '15 dias corridos'];
 
 const generateQuoteId = () => `quote-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+
+const formatDecimalBR = (val?: number): string => {
+  if (val === undefined || val === null || isNaN(val) || val <= 0) return '';
+  return new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(val);
+};
+
+const parseCurrencyInput = (raw: string): number => {
+  const cleaned = raw.replace(/[^\d.,]/g, '');
+  if (!cleaned) return 0;
+
+  let normalized = cleaned;
+  const hasComma = cleaned.includes(',');
+  const hasDot = cleaned.includes('.');
+
+  if (hasComma && hasDot) {
+    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+      normalized = cleaned.replace(/\./g, '').replace(',', '.');
+    } else {
+      normalized = cleaned.replace(/,/g, '');
+    }
+  } else if (hasComma) {
+    const parts = cleaned.split(',');
+    const dec = parts.pop() || '';
+    normalized = `${parts.join('')}.${dec}`;
+  } else if (hasDot) {
+    const parts = cleaned.split('.');
+    if (parts.length > 2) {
+      normalized = parts.join('');
+    } else {
+      normalized = cleaned;
+    }
+  }
+
+  const parsed = parseFloat(normalized);
+  if (isNaN(parsed) || parsed < 0) return 0;
+  return Math.round(parsed * 100) / 100;
+};
+
+interface CurrencyInputProps {
+  value?: number;
+  onChange: (value: number) => void;
+  placeholder?: string;
+  className?: string;
+}
+
+const CurrencyInput: React.FC<CurrencyInputProps> = ({
+  value,
+  onChange,
+  placeholder = '0,00',
+  className = '',
+}) => {
+  const [isFocused, setIsFocused] = useState(false);
+  const [inputText, setInputText] = useState(() => formatDecimalBR(value));
+
+  useEffect(() => {
+    if (!isFocused) {
+      setInputText(formatDecimalBR(value));
+    }
+  }, [value, isFocused]);
+
+  const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    setIsFocused(true);
+    const rawEditable = value && value > 0 ? value.toFixed(2).replace('.', ',') : '';
+    setInputText(rawEditable);
+    setTimeout(() => e.target.select(), 0);
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const next = e.target.value.replace(/[^\d.,]/g, '');
+    setInputText(next);
+    onChange(parseCurrencyInput(next));
+  };
+
+  const handleBlur = () => {
+    setIsFocused(false);
+    const numeric = parseCurrencyInput(inputText);
+    onChange(numeric);
+    setInputText(formatDecimalBR(numeric));
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={inputText}
+      onFocus={handleFocus}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      placeholder={placeholder}
+      className={className}
+    />
+  );
+};
 
 const DEV_QUOTE_HINTS: Array<{
   match: RegExp;
@@ -319,9 +415,13 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
           if (qIdx !== quoteIndex) return quote;
           const updated = { ...quote, [field]: value };
           if (field === 'unitPrice' || field === 'shippingCost') {
-            const uPrice = field === 'unitPrice' ? (parseFloat(value) || 0) : (quote.unitPrice || 0);
-            const ship = field === 'shippingCost' ? (parseFloat(value) || 0) : (quote.shippingCost || 0);
-            updated.totalPrice = (uPrice * item.itemQuantity) + ship;
+            const uPrice = field === 'unitPrice' ? (Number(value) || 0) : (Number(quote.unitPrice) || 0);
+            const ship = field === 'shippingCost' ? (Number(value) || 0) : (Number(quote.shippingCost) || 0);
+            updated.unitPrice = Math.round(uPrice * 100) / 100;
+            updated.shippingCost = Math.round(ship * 100) / 100;
+            updated.totalPrice = Math.round(((uPrice * item.itemQuantity) + ship) * 100) / 100;
+          } else if (field === 'totalPrice') {
+            updated.totalPrice = Math.round((Number(value) || 0) * 100) / 100;
           }
           return updated;
         });
@@ -959,12 +1059,9 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                                   Unitário (R$)
                                 </label>
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  value={quote.unitPrice || ''}
-                                  onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'unitPrice', e.target.value)}
+                                <CurrencyInput
+                                  value={quote.unitPrice}
+                                  onChange={(val) => handleQuoteChange(itemIdx, quoteIdx, 'unitPrice', val)}
                                   placeholder="0,00"
                                   className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden"
                                 />
@@ -975,12 +1072,9 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                                   Frete (R$)
                                 </label>
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  value={quote.shippingCost || ''}
-                                  onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'shippingCost', e.target.value)}
+                                <CurrencyInput
+                                  value={quote.shippingCost}
+                                  onChange={(val) => handleQuoteChange(itemIdx, quoteIdx, 'shippingCost', val)}
                                   placeholder="0,00"
                                   className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden"
                                 />
@@ -991,12 +1085,9 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 <label className="block text-xs font-bold text-cyan-950 mb-1">
                                   Total (R$)
                                 </label>
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  value={quote.totalPrice || ''}
-                                  onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'totalPrice', parseFloat(e.target.value) || 0)}
+                                <CurrencyInput
+                                  value={quote.totalPrice}
+                                  onChange={(val) => handleQuoteChange(itemIdx, quoteIdx, 'totalPrice', val)}
                                   placeholder="0,00"
                                   className="w-full px-2.5 py-2 text-xs bg-white border-2 border-cyan-600 rounded-lg font-bold text-cyan-900 focus:ring-2 focus:ring-cyan-500 outline-hidden"
                                 />
