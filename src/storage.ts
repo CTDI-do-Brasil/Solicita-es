@@ -5,6 +5,7 @@ import { isLocalEnvironment } from './utils';
 
 const USERS_STORAGE_KEY = 'compras_app_users_v2';
 const REQUESTS_STORAGE_KEY = 'compras_app_requests_v3';
+const REQUESTS_CLEARED_KEY = 'compras_app_requests_cleared_v1';
 const CURRENT_USER_KEY = 'compras_app_current_user_v2';
 const VERSIONS_STORAGE_KEY = 'compras_app_versions_v2';
 
@@ -231,18 +232,19 @@ export const storage = {
 
   getAllRequests(): PurchaseRequest[] {
     try {
+      const wasCleared = localStorage.getItem(REQUESTS_CLEARED_KEY) === '1';
       const stored = localStorage.getItem(REQUESTS_STORAGE_KEY);
       if (stored) {
         const requests: PurchaseRequest[] = JSON.parse(stored);
         
-        // Em ambiente local, se a lista estiver vazia, carrega as solicitações de exemplo completas do ciclo
-        if (isLocalEnvironment() && requests.length === 0) {
+        // Em ambiente local, se a lista estiver vazia e não tiver sido limpa manualmente, carrega exemplos
+        if (isLocalEnvironment() && requests.length === 0 && !wasCleared) {
           localStorage.setItem(REQUESTS_STORAGE_KEY, JSON.stringify(DEMO_REQUESTS));
           return DEMO_REQUESTS;
         }
 
-        // Se estiver em ambiente local e a solicitação de teste de aprovação de Manutenção não estiver presente, adiciona para facilitar testes do gestor no modo DEV
-        if (isLocalEnvironment() && requests.length > 0) {
+        // Se estiver em ambiente local e não tiver sido limpa manualmente, garante exemplo pendente de Manutenção
+        if (isLocalEnvironment() && requests.length > 0 && !wasCleared) {
           const hasPendingManut = requests.some(r => r.sector === 'Manutenção' && r.managerApprovalStatus === 'pendente');
           if (!hasPendingManut && !requests.some(r => r.id === 'req-007-manut-pendente')) {
             const manutPendingDemo = DEMO_REQUESTS.find(r => r.id === 'req-007-manut-pendente');
@@ -932,13 +934,38 @@ export const storage = {
     const updated = allRequests.filter(r => r.id !== requestId);
     if (updated.length === allRequests.length) return false;
 
+    try {
+      localStorage.setItem(REQUESTS_CLEARED_KEY, '1');
+    } catch {}
     this.saveRequests(updated);
     api.deleteRequest(requestId).catch(() => {});
     return true;
   },
 
+  async clearRequestsBySector(sector: SectorType): Promise<number> {
+    try {
+      const allRequests = this.getAllRequests();
+      const toDelete = allRequests.filter(r => r.sector === sector);
+      if (toDelete.length === 0) return 0;
+
+      const remaining = allRequests.filter(r => r.sector !== sector);
+      try {
+        localStorage.setItem(REQUESTS_CLEARED_KEY, '1');
+      } catch {}
+      this.saveRequests(remaining);
+      await Promise.all(toDelete.map(r => api.deleteRequest(r.id).catch(() => false)));
+      return toDelete.length;
+    } catch (e) {
+      console.error(`Falha ao limpar solicitações do setor ${sector}:`, e);
+      return 0;
+    }
+  },
+
   async clearAllRequests(): Promise<boolean> {
     try {
+      try {
+        localStorage.setItem(REQUESTS_CLEARED_KEY, '1');
+      } catch {}
       this.saveRequests([]);
       await api.clearAllRequests();
       return true;
@@ -1763,6 +1790,9 @@ export const storage = {
       allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role)
     }));
     const targetRequests = isLocal ? DEMO_REQUESTS : INITIAL_REQUESTS;
+    try {
+      localStorage.removeItem(REQUESTS_CLEARED_KEY);
+    } catch {}
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(targetUsers));
     localStorage.setItem(REQUESTS_STORAGE_KEY, JSON.stringify(targetRequests));
     localStorage.setItem(VERSIONS_STORAGE_KEY, JSON.stringify(INITIAL_VERSIONS));
@@ -1780,10 +1810,19 @@ export const storage = {
       ]);
 
       let hasChanges = false;
-      if (remoteRequests && Array.isArray(remoteRequests) && remoteRequests.length > 0) {
-        localStorage.setItem(REQUESTS_STORAGE_KEY, JSON.stringify(remoteRequests));
-        window.dispatchEvent(new Event('storage-requests-updated'));
-        hasChanges = true;
+      if (remoteRequests !== null && Array.isArray(remoteRequests)) {
+        const currentRaw = localStorage.getItem(REQUESTS_STORAGE_KEY);
+        const nextRaw = JSON.stringify(remoteRequests);
+        if (remoteRequests.length === 0) {
+          try {
+            localStorage.setItem(REQUESTS_CLEARED_KEY, '1');
+          } catch {}
+        }
+        if (currentRaw !== nextRaw) {
+          localStorage.setItem(REQUESTS_STORAGE_KEY, nextRaw);
+          window.dispatchEvent(new Event('storage-requests-updated'));
+          hasChanges = true;
+        }
       }
       if (remoteUsers && Array.isArray(remoteUsers) && remoteUsers.length > 0) {
         this.saveUsers(remoteUsers);

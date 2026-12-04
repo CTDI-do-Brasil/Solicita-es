@@ -32,6 +32,7 @@ import {
   ShoppingBag,
   Users,
   Eye,
+  Trash2,
 } from 'lucide-react';
 
 const DEFAULT_APPROVER_META: Record<
@@ -375,11 +376,59 @@ export default function App() {
     }
   };
 
+  const totalRequestsCount = useMemo(() => {
+    return storage.getAllRequests().length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestsVersion]);
+
+  const sectorRequestsCount = useMemo(() => {
+    const all = storage.getAllRequests();
+    return all.filter(r => r.sector === simulatedSector).length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simulatedSector, requestsVersion]);
+
   const pendingInSimulatedSector = useMemo(() => {
     const all = storage.getAllRequests();
     return all.filter(r => r.sector === simulatedSector && r.managerApprovalStatus === 'pendente');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simulatedSector, requestsVersion]);
+
+  const handleClearAllRequests = async () => {
+    if (totalRequestsCount === 0) return;
+    if (
+      confirm(
+        `ATENÇÃO (Modo DEV): Deseja apagar permanentemente TODAS as ${totalRequestsCount} solicitações do sistema e do banco de dados?`
+      )
+    ) {
+      await storage.clearAllRequests();
+      setSelectedRequest(null);
+      setPurchasingEditRequest(null);
+      setRequestsVersion(v => v + 1);
+    }
+  };
+
+  const handleClearSectorRequests = async () => {
+    if (sectorRequestsCount === 0) return;
+    if (
+      confirm(
+        `Modo DEV: Deseja apagar as ${sectorRequestsCount} solicitação(ões) do setor de ${simulatedSector}?`
+      )
+    ) {
+      await storage.clearRequestsBySector(simulatedSector);
+      setSelectedRequest(null);
+      setPurchasingEditRequest(null);
+      setRequestsVersion(v => v + 1);
+    }
+  };
+
+  const handleDeleteSingleRequest = (req: PurchaseRequest) => {
+    if (confirm(`Modo DEV: Excluir permanentemente a solicitação ${req.code} ("${req.title}")?`)) {
+      storage.deleteRequest(req.id);
+      setSelectedRequest(null);
+      setPurchasingEditRequest(null);
+      setRequestsVersion(v => v + 1);
+    }
+  };
 
   const waitingQuoteForDev = useMemo(() => {
     const all = storage.getAllRequests();
@@ -567,6 +616,18 @@ export default function App() {
                       </span>
                     </button>
 
+                    {totalRequestsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearAllRequests}
+                        className="px-3 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                        title="Apagar todas as solicitações no ambiente DEV"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Apagar Solicitações ({totalRequestsCount})</span>
+                      </button>
+                    )}
+
                     <button
                       onClick={() => handleSelectMasterViewMode('console')}
                       className="px-3 py-2 bg-white/15 hover:bg-white/25 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
@@ -650,6 +711,18 @@ export default function App() {
                         + Gerar Pedido c/ Valores ({simulatedApprover === 'todos' ? '1º Fernando' : simulatedApprover})
                       </span>
                     </button>
+
+                    {totalRequestsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearAllRequests}
+                        className="px-3 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                        title="Apagar todas as solicitações no ambiente DEV"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Apagar Solicitações ({totalRequestsCount})</span>
+                      </button>
+                    )}
 
                     <button
                       onClick={() => handleSelectMasterViewMode('console')}
@@ -777,6 +850,30 @@ export default function App() {
                         </button>
                       )}
 
+                      {sectorRequestsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearSectorRequests}
+                          className="px-3 py-2 bg-rose-600/90 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                          title={`Apagar todas as solicitações do setor de ${simulatedSector}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Apagar Setor ({sectorRequestsCount})</span>
+                        </button>
+                      )}
+
+                      {totalRequestsCount > 0 && totalRequestsCount > sectorRequestsCount && (
+                        <button
+                          type="button"
+                          onClick={handleClearAllRequests}
+                          className="px-3 py-2 bg-rose-900/90 hover:bg-rose-700 border border-rose-500/60 text-rose-100 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                          title="Apagar todas as solicitações de todos os setores no ambiente DEV"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Apagar Todas ({totalRequestsCount})</span>
+                        </button>
+                      )}
+
                       <button
                         onClick={() => handleSelectMasterViewMode('console')}
                         className="px-3 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -887,6 +984,18 @@ export default function App() {
                           <span>Área Aprovadores</span>
                         </button>
                       </div>
+                    )}
+
+                    {totalRequestsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearAllRequests}
+                        className="px-3 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+                        title="Apagar todas as solicitações no ambiente DEV"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Apagar Solicitações ({totalRequestsCount})</span>
+                      </button>
                     )}
 
                     <button
@@ -1012,6 +1121,7 @@ export default function App() {
             setSelectedRequest(null);
             setPurchasingEditRequest(req);
           }}
+          onDeleteRequest={currentUser.role === 'master' ? handleDeleteSingleRequest : undefined}
         />
       )}
 

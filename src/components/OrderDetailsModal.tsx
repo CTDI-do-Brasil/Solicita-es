@@ -37,7 +37,8 @@ import {
   CreditCard,
   Award,
   Wallet,
-  CheckCheck
+  CheckCheck,
+  Trash2
 } from 'lucide-react';
 
 interface OrderDetailsModalProps {
@@ -46,6 +47,7 @@ interface OrderDetailsModalProps {
   onClose: () => void;
   onStatusChanged: () => void;
   onOpenPurchasingEdit?: (req: PurchaseRequest) => void;
+  onDeleteRequest?: (req: PurchaseRequest) => void;
 }
 
 export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
@@ -54,6 +56,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   onClose,
   onStatusChanged,
   onOpenPurchasingEdit,
+  onDeleteRequest,
 }) => {
   const [request, setRequest] = useState<PurchaseRequest>(propRequest);
   const [selectionFeedback, setSelectionFeedback] = useState<string>('');
@@ -1273,6 +1276,17 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             )}
           </div>
           <div className="flex items-center gap-2">
+            {onDeleteRequest && (
+              <button
+                type="button"
+                onClick={() => onDeleteRequest(request)}
+                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+                title="Excluir permanentemente esta solicitação (Modo DEV / Master)"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Apagar (DEV)</span>
+              </button>
+            )}
             {isPurchasingUser && onOpenPurchasingEdit && (
               <button
                 type="button"

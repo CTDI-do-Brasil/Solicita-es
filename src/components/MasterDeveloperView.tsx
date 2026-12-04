@@ -356,11 +356,22 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
 
             <button
               onClick={onOpenNewRequest}
-              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Criar Solicitação</span>
             </button>
+
+            {allRequests.length > 0 && (
+              <button
+                onClick={handleClearAllRequests}
+                className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                title="Apagar todas as solicitações cadastradas no ambiente DEV / banco de dados"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Apagar Solicitações ({allRequests.length})</span>
+              </button>
+            )}
           </div>
         </div>
 
