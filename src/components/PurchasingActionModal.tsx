@@ -857,7 +857,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
             >
               <option value="recebido_em_compras">Recebido em Compras (Aguardando Cotação)</option>
               <option value="em_cotacao">Em Cotação com Fornecedores</option>
-              <option value="em_aprovacao">Em Aprovação Diretoria (Fernando ➔ Eduardo ➔ Luiz)</option>
+              <option value="em_aprovacao">Em Aprovação Diretoria</option>
               <option value="pedido_emitido">Pedido de Compra Emitido (Ordem Gerada)</option>
               <option value="compra_realizada">Compra Realizada (Faturado / Pago)</option>
               <option value="em_transito">Em Trânsito / Em Transporte</option>
@@ -1395,7 +1395,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                 className="flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-purple-900 bg-purple-100 hover:bg-purple-200 border border-purple-300 rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 <FileCheck2 className="w-4 h-4 text-purple-700" />
-                <span>Enviar p/ Aprovadores (Fernando ➔ Eduardo ➔ Luiz)</span>
+                <span>Enviar p/ Aprovadores</span>
               </button>
             )}
 
