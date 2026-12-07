@@ -521,7 +521,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                         <div className="text-[10px] text-slate-500">
                           {selectedRole === 'aprovador'
                             ? 'Função de Aprovador já ativa pelo papel principal.'
-                            : 'Acumula aprovação na esteira executiva e recebimento de e-mails de aprovador.'}
+                            : 'Acumula função de aprovação na esteira executiva.'}
                         </div>
                       </div>
                     </div>

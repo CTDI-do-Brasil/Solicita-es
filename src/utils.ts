@@ -1,4 +1,4 @@
-import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN } from './types';
+import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, PurchaseApprovals, ApproverStepState } from './types';
 
 export function formatCurrency(value?: number | null): string {
   if (value === undefined || value === null || isNaN(value)) {
@@ -658,6 +658,68 @@ export function getApproverFromUser(user: User): ApproverName | null {
   return null;
 }
 
+export function getApproverStepState(
+  approvals: PurchaseApprovals | undefined,
+  approver: ApproverName
+): ApproverStepState | undefined {
+  if (!approvals) return undefined;
+  if (approver === 'Fernando') return approvals.fernando;
+  if (approver === 'Eduardo') return approvals.eduardo;
+  return approvals.luiz;
+}
+
+export function isApprovalChainCompleted(approvals?: PurchaseApprovals): boolean {
+  if (!approvals) return false;
+  if (approvals.currentApprover === 'concluido') return true;
+  const states = [approvals.fernando?.status, approvals.eduardo?.status, approvals.luiz?.status];
+  const allResolved = states.every(s => s === 'aprovado' || s === 'pulado');
+  const hasRealApproval = states.some(s => s === 'aprovado');
+  return allResolved && hasRealApproval;
+}
+
+/**
+ * Retorna true somente quando o primeiro aprovador ativo (não pulado) já tiver aprovado.
+ * Se Fernando foi pulado por ausência, Eduardo assume a escolha do orçamento e só trava após Eduardo aprovar.
+ */
+export function hasFirstActiveApproverDecided(approvals?: PurchaseApprovals): boolean {
+  if (!approvals) return false;
+  return (
+    approvals.fernando?.status === 'aprovado' ||
+    approvals.eduardo?.status === 'aprovado' ||
+    approvals.luiz?.status === 'aprovado'
+  );
+}
+
+export function getFirstActiveApproverName(approvals?: PurchaseApprovals): ApproverName {
+  if (!approvals) return 'Fernando';
+  for (const name of APPROVAL_CHAIN) {
+    const step = getApproverStepState(approvals, name);
+    if (step?.status !== 'pulado') {
+      return name;
+    }
+  }
+  return 'Fernando';
+}
+
+export function getApprovalsSummaryText(approvals?: PurchaseApprovals): string {
+  if (!approvals) return 'Aprovado pela Alçada';
+  const approvedNames = APPROVAL_CHAIN.filter(n => getApproverStepState(approvals, n)?.status === 'aprovado');
+  const skippedNames = APPROVAL_CHAIN.filter(n => getApproverStepState(approvals, n)?.status === 'pulado');
+
+  const formatList = (list: string[]) =>
+    list.length <= 1 ? list[0] || '' : `${list.slice(0, -1).join(', ')} e ${list[list.length - 1]}`;
+
+  if (skippedNames.length === 0) {
+    return approvedNames.length > 0
+      ? `Aprovado por ${formatList(approvedNames)}`
+      : 'Aprovado pela Alçada';
+  }
+
+  const approvedPart = approvedNames.length > 0 ? `Aprovado por ${formatList(approvedNames)}` : 'Alçada concluída';
+  const skippedLabel = skippedNames.length === 1 ? `${skippedNames[0]} ausente` : `${formatList(skippedNames)} ausentes`;
+  return `${approvedPart} (${skippedLabel})`;
+}
+
 export function getApproversProgressInfo(request: PurchaseRequest): {
   isWaitingApprovers: boolean;
   isFullyApproved: boolean;
@@ -698,7 +760,9 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
     };
   }
 
-  if (ap.currentApprover === 'concluido' || (ap.fernando?.status === 'aprovado' && ap.eduardo?.status === 'aprovado' && ap.luiz?.status === 'aprovado')) {
+  if (isApprovalChainCompleted(ap)) {
+    const approvedCount = APPROVAL_CHAIN.filter(n => getApproverStepState(ap, n)?.status === 'aprovado').length;
+    const skippedCount = APPROVAL_CHAIN.filter(n => getApproverStepState(ap, n)?.status === 'pulado').length;
     return {
       isWaitingApprovers: false,
       isFullyApproved: true,
@@ -706,9 +770,9 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
       currentApprover: null,
       progressPercent: 100,
       stepIndex: 4,
-      badgeLabel: 'Aprovado (3/3)',
+      badgeLabel: skippedCount > 0 ? `Aprovado (${approvedCount}/${approvedCount})` : 'Aprovado (3/3)',
       badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 font-bold',
-      description: 'Aprovado por Fernando, Eduardo e Luiz',
+      description: getApprovalsSummaryText(ap),
     };
   }
 
@@ -727,6 +791,7 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
   }
 
   if (ap.currentApprover === 'Eduardo') {
+    const fernandoSkipped = ap.fernando?.status === 'pulado';
     return {
       isWaitingApprovers: true,
       isFullyApproved: false,
@@ -736,11 +801,16 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
       stepIndex: 2,
       badgeLabel: 'Aguardando Eduardo (2/3)',
       badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300 font-semibold',
-      description: 'Aprovado por Fernando. Na vez de Eduardo (2º)',
+      description: fernandoSkipped
+        ? 'Fernando ausente (pulado). Na vez de Eduardo (2º)'
+        : 'Aprovado por Fernando. Na vez de Eduardo (2º)',
     };
   }
 
   if (ap.currentApprover === 'Luiz') {
+    const skippedPrev = ['Fernando', 'Eduardo'].filter(
+      n => getApproverStepState(ap, n as ApproverName)?.status === 'pulado'
+    );
     return {
       isWaitingApprovers: true,
       isFullyApproved: false,
@@ -750,7 +820,10 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
       stepIndex: 3,
       badgeLabel: 'Aguardando Luiz (3/3)',
       badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
-      description: 'Aprovado por Fernando e Eduardo. Na vez de Luiz (3º)',
+      description:
+        skippedPrev.length > 0
+          ? `${skippedPrev.join(' e ')} ausente(s). Na vez de Luiz (3º)`
+          : 'Aprovado por Fernando e Eduardo. Na vez de Luiz (3º)',
     };
   }
 
@@ -823,14 +896,10 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
       };
     }
 
-    if (
-      ap.currentApprover === 'concluido' ||
-      (ap.fernando?.status === 'aprovado' &&
-        ap.eduardo?.status === 'aprovado' &&
-        ap.luiz?.status === 'aprovado')
-    ) {
+    if (isApprovalChainCompleted(ap)) {
       const isFinished =
         request.purchaseStatus === 'compra_realizada' || request.purchaseStatus === 'entregue';
+      const summary = getApprovalsSummaryText(ap);
       return {
         isReleased: true,
         status: isFinished ? 'concluida' : 'liberada',
@@ -838,8 +907,8 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
         badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold',
         dotColor: 'bg-emerald-500',
         title: 'Liberada para Compra após Aprovação',
-        description: 'Aprovada 100% pela Alçada da Diretoria (Fernando ➔ Eduardo ➔ Luiz) e pelo Gestor da Área. Liberada para compra.',
-        approvalStageText: 'Alçada Concluída (3/3) - 100% Aprovada',
+        description: `${summary} e pelo Gestor da Área. Liberada para compra.`,
+        approvalStageText: `Alçada Concluída - ${summary}`,
       };
     }
 

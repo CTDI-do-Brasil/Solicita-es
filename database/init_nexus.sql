@@ -179,4 +179,20 @@ ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS from_name VARCHAR(255) NOT NU
 ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS test_recipient VARCHAR(255) NOT NULL DEFAULT 'apongeluppi@ctdi.com';
 ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
+-- ==============================================================================
+-- 11. TABELA DE AUSÊNCIA AUTOMÁTICA DOS APROVADORES (CONTROLE DEV)
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS approver_settings (
+    approver_name VARCHAR(50) PRIMARY KEY,
+    is_absent BOOLEAN NOT NULL DEFAULT false,
+    reason TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_by VARCHAR(255)
+);
+
+INSERT INTO approver_settings (approver_name, is_absent)
+VALUES ('Fernando', false), ('Eduardo', false), ('Luiz', false)
+ON CONFLICT (approver_name) DO NOTHING;
+
+
 

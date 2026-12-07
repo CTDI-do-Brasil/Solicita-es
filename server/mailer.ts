@@ -120,70 +120,19 @@ export function createTransporterForConfig(cfg: SmtpConfig): Transporter {
 }
 
 export function isSmtpConfigured(): boolean {
-  if (cachedConfig) {
-    return Boolean(cachedConfig.host && cachedConfig.user);
-  }
-  return Boolean(SMTP_HOST && SMTP_USER);
+  return false;
 }
 
 export function getTransporter(): Transporter | null {
-  if (transporter) return transporter;
-  if (!cachedConfig) {
-    cachedConfig = {
-      enabled: process.env.SMTP_ENABLED !== 'false',
-      host: SMTP_HOST,
-      port: SMTP_PORT,
-      secure: SMTP_SECURE,
-      user: SMTP_USER,
-      pass: SMTP_PASS,
-      from: SMTP_FROM,
-      testRecipient: EMAIL_OVERRIDE_TO || 'apongeluppi@ctdi.com',
-    };
-  }
-  if (!cachedConfig.host) return null;
-  transporter = createTransporterForConfig(cachedConfig);
-  return transporter;
+  return null;
 }
 
-// Verificação de conexão com o servidor SMTP
-export async function verifySmtpConnection(customConfig?: SmtpConfig): Promise<{ ok: boolean; message: string; details?: any; activeHost?: string; activePort?: number }> {
-  const cfg = customConfig || await getActiveSmtpConfig();
-  if (!cfg.host) {
-    return {
-      ok: false,
-      message: 'SMTP não configurado. Preencha o campo Host / Servidor SMTP.',
-    };
-  }
-
-  const client = (!customConfig && transporter) ? transporter : createTransporterForConfig(cfg);
-
-  try {
-    await client.verify();
-    if (!customConfig) {
-      transporter = client;
-    }
-    return { 
-      ok: true, 
-      message: `Conexão SMTP com ${cfg.host}:${cfg.port} estabelecida com sucesso!`,
-      activeHost: cfg.host,
-      activePort: cfg.port,
-    };
-  } catch (error: any) {
-    console.error(`[Nexus Mailer] Erro ao verificar conexão SMTP (${cfg.host}:${cfg.port}):`, error.message);
-    return {
-      ok: false,
-      message: `Erro ao conectar ao SMTP (${cfg.host}:${cfg.port}): ${error.message}`,
-      details: {
-        host: cfg.host,
-        port: cfg.port,
-        secure: cfg.secure,
-        user: cfg.user,
-        error: error.message,
-        code: error.code,
-        command: error.command,
-      },
-    };
-  }
+// Verificação de conexão com o servidor SMTP (desativada)
+export async function verifySmtpConnection(_customConfig?: SmtpConfig): Promise<{ ok: boolean; message: string; details?: any; activeHost?: string; activePort?: number }> {
+  return {
+    ok: false,
+    message: 'Envio de e-mails desativado no sistema.',
+  };
 }
 
 function htmlToPlainText(html: string): string {
@@ -208,66 +157,11 @@ interface SendEmailParams {
 }
 
 export async function sendEmail(
-  { to, subject, html, text }: SendEmailParams,
-  customConfig?: SmtpConfig
+  _params: SendEmailParams,
+  _customConfig?: SmtpConfig
 ): Promise<boolean> {
-  const cfg = customConfig || await getActiveSmtpConfig();
-
-  if (!cfg.enabled) {
-    console.log('[Nexus Mailer] Disparo externo de e-mails desabilitado nas configurações SMTP.');
-    return false;
-  }
-
-  const originalRecipients = Array.isArray(to) ? to.filter(Boolean) : [to].filter(Boolean);
-  if (originalRecipients.length === 0) {
-    console.warn('[Nexus Mailer] Nenhum destinatário especificado para o e-mail:', subject);
-    return false;
-  }
-
-  // Modo de teste / homologação: redireciona todos os e-mails para o destinatário configurado mantendo o layout original intacto
-  const overrideTarget = process.env.EMAIL_OVERRIDE_TO || cfg.testRecipient;
-  const isSameAsOverride =
-    originalRecipients.length === 1 &&
-    overrideTarget &&
-    originalRecipients[0].toLowerCase().trim() === overrideTarget.toLowerCase().trim();
-  const isOverride = Boolean(overrideTarget) && !isSameAsOverride;
-  const recipients = overrideTarget ? [overrideTarget] : originalRecipients;
-
-  const finalSubject = subject;
-  const finalHtml = html;
-  const finalText = text || htmlToPlainText(finalHtml) || finalSubject;
-
-  const rawFrom = cfg.from || SMTP_FROM;
-  const formattedFrom = rawFrom.includes('<') && !rawFrom.startsWith('"')
-    ? `"${rawFrom.split('<')[0].trim()}" <${rawFrom.split('<')[1]}`
-    : rawFrom;
-
-  const domainMatch = formattedFrom.match(/@([a-zA-Z0-9.-]+)/);
-  const fromDomain = domainMatch ? domainMatch[1].replace('>', '').trim() : 'ctdisystem.com.br';
-
-  const mailOptions: any = {
-    from: formattedFrom,
-    to: recipients.join(', '),
-    subject: finalSubject,
-    html: finalHtml,
-    text: finalText,
-    messageId: `<nexus-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@${fromDomain}>`,
-  };
-
-  let client = customConfig ? createTransporterForConfig(cfg) : getTransporter();
-  if (!client) {
-    client = createTransporterForConfig(cfg);
-    if (!customConfig) transporter = client;
-  }
-
-  try {
-    const info = await client.sendMail(mailOptions);
-    console.log(`[Nexus Mailer] E-mail enviado com sucesso! ID: ${info.messageId} | Resp: ${info.response} | Para: ${recipients.join(', ')}${isOverride ? ` (Original: ${originalRecipients.join(', ')})` : ''}`);
-    return true;
-  } catch (error: any) {
-    console.error(`[Nexus Mailer] Falha ao enviar e-mail via ${cfg.host}:${cfg.port}:`, error.message);
-    return false;
-  }
+  // Envio de e-mails desativado no sistema — nenhuma tentativa de conexão SMTP é realizada.
+  return false;
 }
 
 // Helpers de formatação

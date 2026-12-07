@@ -1,7 +1,7 @@
-import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, ProductQuote, RequestItem, InvoiceAttachment } from './types';
+import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, APPROVAL_CHAIN, ApproverAbsenceConfig, ApproverStepState, ProductQuote, RequestItem, InvoiceAttachment } from './types';
 import { INITIAL_USERS, INITIAL_REQUESTS, MASTER_USER, DEMO_USERS, DEMO_REQUESTS } from './mockData';
 import { api } from './services/api';
-import { isLocalEnvironment } from './utils';
+import { isLocalEnvironment, hasFirstActiveApproverDecided } from './utils';
 
 const USERS_STORAGE_KEY = 'compras_app_users_v2';
 const USERS_CLEARED_KEY = 'compras_app_users_cleared_v1';
@@ -9,6 +9,70 @@ const REQUESTS_STORAGE_KEY = 'compras_app_requests_v3';
 const REQUESTS_CLEARED_KEY = 'compras_app_requests_cleared_v1';
 const CURRENT_USER_KEY = 'compras_app_current_user_v2';
 const VERSIONS_STORAGE_KEY = 'compras_app_versions_v2';
+const APPROVER_ABSENCE_KEY = 'compras_app_approver_absence_v1';
+
+const getDefaultApproverAbsenceConfig = (): ApproverAbsenceConfig => ({
+  Fernando: { absent: false },
+  Eduardo: { absent: false },
+  Luiz: { absent: false },
+});
+
+const getApproverStepKey = (approver: ApproverName): 'fernando' | 'eduardo' | 'luiz' => {
+  if (approver === 'Fernando') return 'fernando';
+  if (approver === 'Eduardo') return 'eduardo';
+  return 'luiz';
+};
+
+function applyAutoSkipAndAdvance(
+  approvals: PurchaseApprovals,
+  startIndex: number,
+  absenceConfig: ApproverAbsenceConfig,
+  now: string,
+  actedByLabel?: string
+): { completed: boolean } {
+  const history = approvals.history ? [...approvals.history] : [];
+
+  for (let i = startIndex; i < APPROVAL_CHAIN.length; i++) {
+    const apName = APPROVAL_CHAIN[i];
+    const key = getApproverStepKey(apName);
+    const info = absenceConfig[apName];
+
+    if (info?.absent) {
+      const skipReason = info.reason?.trim()
+        ? `Ausente (${info.reason.trim()}) — etapa pulada automaticamente.`
+        : 'Aprovador ausente — etapa pulada automaticamente.';
+      const skippedState: ApproverStepState = {
+        status: 'pulado',
+        approvedAt: now,
+        approvedBy: actedByLabel || info.updatedBy || 'Modo Ausência Automático (DEV)',
+        notes: skipReason,
+      };
+      approvals[key] = skippedState;
+      history.push({
+        step: apName,
+        action: 'pulado',
+        by: actedByLabel || info.updatedBy || 'Sistema (Modo Ausência DEV)',
+        at: now,
+        notes: skipReason,
+      });
+    } else {
+      approvals[key] = { status: 'pendente' };
+      approvals.currentApprover = apName;
+      for (let j = i + 1; j < APPROVAL_CHAIN.length; j++) {
+        const laterKey = getApproverStepKey(APPROVAL_CHAIN[j]);
+        if (approvals[laterKey]?.status !== 'aprovado' && approvals[laterKey]?.status !== 'pulado') {
+          approvals[laterKey] = { status: 'bloqueado' };
+        }
+      }
+      approvals.history = history;
+      return { completed: false };
+    }
+  }
+
+  approvals.currentApprover = 'concluido';
+  approvals.history = history;
+  return { completed: true };
+}
 
 // Rastreia exclusões de usuários em andamento para evitar que o polling de sincronização restaure antes do DELETE concluir
 const pendingDeletedUserIds = new Set<string>();
@@ -464,24 +528,31 @@ export const storage = {
 
     if (data.status === 'em_aprovacao' && (!currentApprovals || currentApprovals.currentApprover === 'reprovado')) {
       const now = new Date().toISOString();
-      newApprovals = {
+      const absenceConfig = this.getApproverAbsenceConfig();
+      const candidateApprovals: PurchaseApprovals = {
         currentApprover: 'Fernando',
         sentToApproversAt: now,
         sentByPurchasingUser: `${buyer.name} (Compras)`,
-        history: [
-          ...(currentApprovals?.history || []),
-          {
-            step: 'Fernando',
-            action: 'pendente' as any,
-            by: `${buyer.name} (Compras)`,
-            at: now,
-            notes: 'Pedido de compra formalizado por Compras e enviado para a alçada de aprovação.'
-          }
-        ],
-        fernando: { status: 'pendente' },
+        history: [...(currentApprovals?.history || [])],
+        fernando: { status: 'bloqueado' },
         eduardo: { status: 'bloqueado' },
         luiz: { status: 'bloqueado' },
       };
+
+      const { completed } = applyAutoSkipAndAdvance(candidateApprovals, 0, absenceConfig, now);
+      if (!completed && candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
+        candidateApprovals.history = [
+          ...(candidateApprovals.history || []),
+          {
+            step: candidateApprovals.currentApprover,
+            action: 'pendente' as any,
+            by: `${buyer.name} (Compras)`,
+            at: now,
+            notes: `Pedido de compra formalizado por Compras e enviado para ${candidateApprovals.currentApprover}.`
+          }
+        ];
+      }
+      newApprovals = candidateApprovals;
     }
 
     all[index] = {
@@ -552,9 +623,9 @@ export const storage = {
     if (index === -1) return false;
 
     const req = all[index];
-    // Regra de alçada: após aprovação do 1º aprovador (Fernando), a escolha do orçamento fica travada
+    // Regra de alçada: após a aprovação do 1º aprovador ativo (Fernando, ou Eduardo caso Fernando esteja ausente), a escolha do orçamento fica travada
     if (
-      req.approvals?.fernando?.status === 'aprovado' &&
+      hasFirstActiveApproverDecided(req.approvals) &&
       req.purchaseStatus !== 'reprovado_aprovadores' &&
       req.purchaseStatus !== 'em_cotacao'
     ) {
@@ -656,28 +727,39 @@ export const storage = {
 
     const req = all[index];
     const now = new Date().toISOString();
+    const absenceConfig = this.getApproverAbsenceConfig();
+
+    const nextApprovals: PurchaseApprovals = {
+      currentApprover: 'Fernando',
+      sentToApproversAt: now,
+      sentByPurchasingUser: `${purchasingUser.name} (Compras)`,
+      history: [...(req.approvals?.history || [])],
+      fernando: { status: 'bloqueado' },
+      eduardo: { status: 'bloqueado' },
+      luiz: { status: 'bloqueado' },
+    };
+
+    const { completed } = applyAutoSkipAndAdvance(nextApprovals, 0, absenceConfig, now);
+    if (!completed && nextApprovals.currentApprover !== 'concluido' && nextApprovals.currentApprover !== 'reprovado') {
+      nextApprovals.history = [
+        ...(nextApprovals.history || []),
+        {
+          step: nextApprovals.currentApprover,
+          action: 'pendente' as any,
+          by: `${purchasingUser.name} (Compras)`,
+          at: now,
+          notes: `Pedido de compra enviado para a alçada de aprovação (iniciando em ${nextApprovals.currentApprover}).`
+        }
+      ];
+    }
 
     all[index] = {
       ...req,
-      purchaseStatus: 'em_aprovacao',
-      approvals: {
-        currentApprover: 'Fernando',
-        sentToApproversAt: now,
-        sentByPurchasingUser: `${purchasingUser.name} (Compras)`,
-        history: [
-          ...(req.approvals?.history || []),
-          {
-            step: 'Fernando',
-            action: 'pendente' as any,
-            by: `${purchasingUser.name} (Compras)`,
-            at: now,
-            notes: 'Pedido de compra enviado para alçada sequencial: Fernando -> Eduardo -> Luiz'
-          }
-        ],
-        fernando: { status: 'pendente' },
-        eduardo: { status: 'bloqueado' },
-        luiz: { status: 'bloqueado' },
-      },
+      purchaseStatus: completed ? 'pedido_emitido' : 'em_aprovacao',
+      purchaseOrderNumber: completed
+        ? (req.purchaseOrderNumber || `OC-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`)
+        : req.purchaseOrderNumber,
+      approvals: nextApprovals,
       updatedAt: now,
     };
 
@@ -702,8 +784,10 @@ export const storage = {
       return false;
     }
 
-    const ap = { ...req.approvals };
+    const ap: PurchaseApprovals = { ...req.approvals };
     const history = ap.history ? [...ap.history] : [];
+    const absenceConfig = this.getApproverAbsenceConfig();
+    let nextStartIndex = 3;
 
     if (approverName === 'Fernando') {
       ap.fernando = {
@@ -712,8 +796,6 @@ export const storage = {
         approvedBy: `${user.name} (1º Aprovador)`,
         notes: notes || 'Aprovado pelo 1º Aprovador (Fernando).'
       };
-      ap.currentApprover = 'Eduardo';
-      ap.eduardo = { status: 'pendente' };
       history.push({
         step: 'Fernando',
         action: 'aprovado',
@@ -721,8 +803,10 @@ export const storage = {
         at: now,
         notes: notes || 'Aprovado pelo 1º Aprovador.'
       });
+      nextStartIndex = 1;
     } else if (approverName === 'Eduardo') {
-      if (ap.fernando?.status !== 'aprovado' && user.role !== 'master') {
+      const fernandoResolved = ap.fernando?.status === 'aprovado' || ap.fernando?.status === 'pulado';
+      if (!fernandoResolved && user.role !== 'master') {
         return false;
       }
       ap.eduardo = {
@@ -731,8 +815,6 @@ export const storage = {
         approvedBy: `${user.name} (2º Aprovador)`,
         notes: notes || 'Aprovado pelo 2º Aprovador (Eduardo).'
       };
-      ap.currentApprover = 'Luiz';
-      ap.luiz = { status: 'pendente' };
       history.push({
         step: 'Eduardo',
         action: 'aprovado',
@@ -740,8 +822,10 @@ export const storage = {
         at: now,
         notes: notes || 'Aprovado pelo 2º Aprovador.'
       });
+      nextStartIndex = 2;
     } else if (approverName === 'Luiz') {
-      if (ap.eduardo?.status !== 'aprovado' && user.role !== 'master') {
+      const eduardoResolved = ap.eduardo?.status === 'aprovado' || ap.eduardo?.status === 'pulado';
+      if (!eduardoResolved && user.role !== 'master') {
         return false;
       }
       ap.luiz = {
@@ -750,7 +834,6 @@ export const storage = {
         approvedBy: `${user.name} (3º Aprovador)`,
         notes: notes || 'Aprovação final concedida pelo 3º Aprovador (Luiz).'
       };
-      ap.currentApprover = 'concluido';
       history.push({
         step: 'Luiz',
         action: 'aprovado',
@@ -758,26 +841,164 @@ export const storage = {
         at: now,
         notes: notes || 'Aprovação final concedida.'
       });
-
-      // Aprovação 100% concluída (3/3): avança automaticamente para Pedido de Compra Emitido
-      req.purchaseStatus = 'pedido_emitido';
-      if (!req.purchaseOrderNumber) {
-        req.purchaseOrderNumber = `OC-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
-      }
+      nextStartIndex = 3;
     }
 
     ap.history = history;
+    const { completed } = applyAutoSkipAndAdvance(ap, nextStartIndex, absenceConfig, now);
+
+    let nextPurchaseStatus = req.purchaseStatus;
+    let nextPurchaseOrderNumber = req.purchaseOrderNumber;
+
+    if (completed) {
+      // Aprovação concluída (incluindo etapas puladas por ausência): avança automaticamente para Pedido de Compra Emitido (Compras)
+      nextPurchaseStatus = 'pedido_emitido';
+      if (!nextPurchaseOrderNumber) {
+        nextPurchaseOrderNumber = `OC-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
+      }
+    }
+
     all[index] = {
       ...req,
       approvals: ap,
-      purchaseStatus: req.purchaseStatus,
-      purchaseOrderNumber: req.purchaseOrderNumber,
+      purchaseStatus: nextPurchaseStatus,
+      purchaseOrderNumber: nextPurchaseOrderNumber,
       updatedAt: now,
     };
 
     this.saveRequests(all);
     api.updateRequest(all[index]).catch(() => {});
     return true;
+  },
+
+  getApproverAbsenceConfig(): ApproverAbsenceConfig {
+    const defaults = getDefaultApproverAbsenceConfig();
+    try {
+      const raw = localStorage.getItem(APPROVER_ABSENCE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          Fernando: { ...defaults.Fernando, ...(parsed?.Fernando || {}), absent: Boolean(parsed?.Fernando?.absent) },
+          Eduardo: { ...defaults.Eduardo, ...(parsed?.Eduardo || {}), absent: Boolean(parsed?.Eduardo?.absent) },
+          Luiz: { ...defaults.Luiz, ...(parsed?.Luiz || {}), absent: Boolean(parsed?.Luiz?.absent) },
+        };
+      }
+    } catch (e) {
+      console.error('Failed to load approver absence config', e);
+    }
+    return defaults;
+  },
+
+  saveApproverAbsenceConfig(config: ApproverAbsenceConfig, syncRemote: boolean = true) {
+    try {
+      localStorage.setItem(APPROVER_ABSENCE_KEY, JSON.stringify(config));
+      window.dispatchEvent(new Event('storage-approver-settings-updated'));
+      if (syncRemote) {
+        api.saveApproverSettings(config).catch(() => {});
+      }
+    } catch (e) {
+      console.error('Failed to save approver absence config', e);
+    }
+  },
+
+  /**
+   * Exclusivo DEV (Master): ativa ou desativa o modo ausência automático de um aprovador.
+   * Ao ativar ausência, pedidos já parados na fila desse aprovador avançam automaticamente.
+   */
+  setApproverAbsence(
+    approverName: ApproverName,
+    absent: boolean,
+    devUser: User,
+    reason?: string
+  ): { ok: boolean; error?: string; advancedCount: number } {
+    if (devUser.role !== 'master') {
+      return { ok: false, error: 'Apenas o Desenvolvedor Master pode alterar a ausência de aprovadores.', advancedCount: 0 };
+    }
+
+    const current = this.getApproverAbsenceConfig();
+    const now = new Date().toISOString();
+
+    const nextConfig: ApproverAbsenceConfig = {
+      ...current,
+      [approverName]: {
+        absent,
+        reason: absent ? (reason?.trim() || 'Ausência temporária') : undefined,
+        updatedAt: now,
+        updatedBy: devUser.name,
+      },
+    };
+
+    const activeCount = APPROVAL_CHAIN.filter(name => !nextConfig[name].absent).length;
+    if (activeCount === 0) {
+      return {
+        ok: false,
+        error: 'Pelo menos 1 aprovador deve permanecer ativo na esteira.',
+        advancedCount: 0,
+      };
+    }
+
+    this.saveApproverAbsenceConfig(nextConfig, true);
+
+    // Se marcou como ausente, avança automaticamente pedidos que já estavam parados na fila deste aprovador
+    let advancedCount = 0;
+    if (absent) {
+      const all = this.getAllRequests();
+      const updatedRequestsToSync: PurchaseRequest[] = [];
+      const approverIdx = APPROVAL_CHAIN.indexOf(approverName);
+
+      for (let i = 0; i < all.length; i++) {
+        const req = all[i];
+        if (
+          req.purchaseStatus === 'em_aprovacao' &&
+          req.approvals &&
+          req.approvals.currentApprover === approverName
+        ) {
+          const ap: PurchaseApprovals = {
+            ...req.approvals,
+            history: req.approvals.history ? [...req.approvals.history] : [],
+          };
+
+          const { completed } = applyAutoSkipAndAdvance(
+            ap,
+            approverIdx,
+            nextConfig,
+            now,
+            `${devUser.name} (Ausência DEV)`
+          );
+
+          // Só conclui automaticamente se já houve pelo menos 1 aprovação real anterior
+          const hasAnyRealApproval =
+            ap.fernando?.status === 'aprovado' ||
+            ap.eduardo?.status === 'aprovado' ||
+            ap.luiz?.status === 'aprovado';
+
+          if (completed && !hasAnyRealApproval) {
+            continue;
+          }
+
+          all[i] = {
+            ...req,
+            approvals: ap,
+            purchaseStatus: completed ? 'pedido_emitido' : 'em_aprovacao',
+            purchaseOrderNumber: completed
+              ? (req.purchaseOrderNumber || `OC-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`)
+              : req.purchaseOrderNumber,
+            updatedAt: now,
+          };
+          updatedRequestsToSync.push(all[i]);
+          advancedCount++;
+        }
+      }
+
+      if (advancedCount > 0) {
+        this.saveRequests(all);
+        updatedRequestsToSync.forEach(r => {
+          api.updateRequest(r).catch(() => {});
+        });
+      }
+    }
+
+    return { ok: true, advancedCount };
   },
 
   rejectByApprover(requestId: string, approverName: ApproverName, user: User, notes: string): boolean {
@@ -1858,13 +2079,22 @@ export const storage = {
 
   async syncWithBackend(): Promise<boolean> {
     try {
-      const [remoteRequests, remoteUsers, remoteVersions] = await Promise.all([
+      const [remoteRequests, remoteUsers, remoteVersions, remoteApproverSettings] = await Promise.all([
         api.getRequests(),
         api.getUsers(),
         api.getVersions(),
+        api.getApproverSettings(),
       ]);
 
       let hasChanges = false;
+      if (remoteApproverSettings) {
+        const currentSettingsRaw = localStorage.getItem(APPROVER_ABSENCE_KEY);
+        const nextSettingsRaw = JSON.stringify(remoteApproverSettings);
+        if (currentSettingsRaw !== nextSettingsRaw) {
+          this.saveApproverAbsenceConfig(remoteApproverSettings, false);
+          hasChanges = true;
+        }
+      }
       if (remoteRequests !== null && Array.isArray(remoteRequests)) {
         const currentRaw = localStorage.getItem(REQUESTS_STORAGE_KEY);
         const nextRaw = JSON.stringify(remoteRequests);

@@ -12,7 +12,10 @@ import {
   getRequestDelayInfo,
   isOrderDelayed,
   getApproverFromUser,
-  getRequestPurchaseReleaseInfo
+  getRequestPurchaseReleaseInfo,
+  isApprovalChainCompleted,
+  hasFirstActiveApproverDecided,
+  getApprovalsSummaryText
 } from '../utils';
 import { 
   X, 
@@ -92,22 +95,16 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 
   const isApproved =
     releaseInfo.isReleased ||
-    request.approvals?.currentApprover === 'concluido' ||
-    (request.approvals?.fernando?.status === 'aprovado' &&
-      request.approvals?.eduardo?.status === 'aprovado' &&
-      request.approvals?.luiz?.status === 'aprovado') ||
+    isApprovalChainCompleted(request.approvals) ||
     request.purchaseStatus === 'pedido_emitido' ||
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'em_transito' ||
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue';
 
-  // Regra de alçada: após o 1º Aprovador (Fernando) escolher e aprovar o orçamento,
-  // as demais opções são ocultadas e travadas para o 2º (Eduardo) e 3º (Luiz) aprovadores.
-  const isQuoteLockedByFirstApprover =
-    request.approvals?.fernando?.status === 'aprovado' ||
-    currentStep === 'Eduardo' ||
-    currentStep === 'Luiz';
+  // Regra de alçada: após o 1º Aprovador ativo (Fernando, ou Eduardo caso Fernando esteja ausente)
+  // escolher e aprovar o orçamento, as demais opções são ocultadas e travadas para os próximos aprovadores.
+  const isQuoteLockedByFirstApprover = hasFirstActiveApproverDecided(request.approvals);
 
   const showOnlySelectedQuote = isApproved || isQuoteLockedByFirstApprover;
 
@@ -201,9 +198,9 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     },
     { 
       label: 'Aprovadores', 
-      done: request.approvals?.currentApprover === 'concluido' || (request.approvals?.fernando?.status === 'aprovado' && request.approvals?.eduardo?.status === 'aprovado' && request.approvals?.luiz?.status === 'aprovado'),
-      date: request.approvals?.currentApprover === 'concluido' 
-        ? 'Aprovado 100%' 
+      done: isApprovalChainCompleted(request.approvals),
+      date: isApprovalChainCompleted(request.approvals)
+        ? 'Aprovado' 
         : request.approvals?.currentApprover === 'reprovado' 
         ? 'Reprovado' 
         : request.approvals 
@@ -896,7 +893,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                     : 'bg-amber-100 text-amber-900 border-amber-300'
                 }`}>
                   {request.approvals.currentApprover === 'concluido'
-                    ? 'Aprovado por Todos (3/3)'
+                    ? getApprovalsSummaryText(request.approvals)
                     : request.approvals.currentApprover === 'reprovado'
                     ? 'Reprovado na Alçada'
                     : `Na vez de ${request.approvals.currentApprover}`}
@@ -908,16 +905,28 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 <div className={`p-2.5 rounded-lg border ${
                   request.approvals.fernando?.status === 'aprovado'
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    : request.approvals.fernando?.status === 'pulado'
+                    ? 'bg-slate-100 border-slate-300 text-slate-700'
                     : request.approvals.fernando?.status === 'reprovado'
                     ? 'bg-rose-50 border-rose-300 text-rose-900'
                     : request.approvals.currentApprover === 'Fernando'
                     ? 'bg-amber-50 border-amber-300 text-amber-950 font-semibold'
                     : 'bg-white border-slate-200 text-slate-400'
                 }`}>
-                  <div className="font-bold">1º Fernando</div>
+                  <div className="font-bold flex items-center justify-between gap-1">
+                    <span>1º Fernando</span>
+                    {request.approvals.fernando?.status === 'pulado' && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold uppercase">
+                        Pulado
+                      </span>
+                    )}
+                  </div>
                   <div className="text-[11px] mt-0.5">
                     {request.approvals.fernando?.status === 'aprovado' && (
                       <span className="text-emerald-800">Aprovado {request.approvals.fernando.approvedAt && `em ${formatDate(request.approvals.fernando.approvedAt)}`}</span>
+                    )}
+                    {request.approvals.fernando?.status === 'pulado' && (
+                      <span className="text-slate-600">{request.approvals.fernando.notes || 'Ausente — etapa pulada automaticamente'}</span>
                     )}
                     {request.approvals.fernando?.status === 'reprovado' && (
                       <span className="text-rose-800">Reprovado: {request.approvals.fernando.notes}</span>
@@ -935,16 +944,28 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 <div className={`p-2.5 rounded-lg border ${
                   request.approvals.eduardo?.status === 'aprovado'
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    : request.approvals.eduardo?.status === 'pulado'
+                    ? 'bg-slate-100 border-slate-300 text-slate-700'
                     : request.approvals.eduardo?.status === 'reprovado'
                     ? 'bg-rose-50 border-rose-300 text-rose-900'
                     : request.approvals.currentApprover === 'Eduardo'
                     ? 'bg-indigo-50 border-indigo-300 text-indigo-950 font-semibold'
                     : 'bg-white border-slate-200 text-slate-400'
                 }`}>
-                  <div className="font-bold">2º Eduardo</div>
+                  <div className="font-bold flex items-center justify-between gap-1">
+                    <span>2º Eduardo</span>
+                    {request.approvals.eduardo?.status === 'pulado' && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold uppercase">
+                        Pulado
+                      </span>
+                    )}
+                  </div>
                   <div className="text-[11px] mt-0.5">
                     {request.approvals.eduardo?.status === 'aprovado' && (
                       <span className="text-emerald-800">Aprovado {request.approvals.eduardo.approvedAt && `em ${formatDate(request.approvals.eduardo.approvedAt)}`}</span>
+                    )}
+                    {request.approvals.eduardo?.status === 'pulado' && (
+                      <span className="text-slate-600">{request.approvals.eduardo.notes || 'Ausente — etapa pulada automaticamente'}</span>
                     )}
                     {request.approvals.eduardo?.status === 'reprovado' && (
                       <span className="text-rose-800">Reprovado: {request.approvals.eduardo.notes}</span>
@@ -953,7 +974,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                       <span className="text-indigo-800">Pendente de avaliação</span>
                     )}
                     {request.approvals.eduardo?.status === 'bloqueado' && (
-                      <span>Aguardando Fernando</span>
+                      <span>Aguardando etapa anterior</span>
                     )}
                   </div>
                 </div>
@@ -962,16 +983,28 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 <div className={`p-2.5 rounded-lg border ${
                   request.approvals.luiz?.status === 'aprovado'
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    : request.approvals.luiz?.status === 'pulado'
+                    ? 'bg-slate-100 border-slate-300 text-slate-700'
                     : request.approvals.luiz?.status === 'reprovado'
                     ? 'bg-rose-50 border-rose-300 text-rose-900'
                     : request.approvals.currentApprover === 'Luiz'
                     ? 'bg-purple-50 border-purple-300 text-purple-950 font-semibold'
                     : 'bg-white border-slate-200 text-slate-400'
                 }`}>
-                  <div className="font-bold">3º Luiz</div>
+                  <div className="font-bold flex items-center justify-between gap-1">
+                    <span>3º Luiz</span>
+                    {request.approvals.luiz?.status === 'pulado' && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold uppercase">
+                        Pulado
+                      </span>
+                    )}
+                  </div>
                   <div className="text-[11px] mt-0.5">
                     {request.approvals.luiz?.status === 'aprovado' && (
                       <span className="text-emerald-800">Aprovado {request.approvals.luiz.approvedAt && `em ${formatDate(request.approvals.luiz.approvedAt)}`}</span>
+                    )}
+                    {request.approvals.luiz?.status === 'pulado' && (
+                      <span className="text-slate-600">{request.approvals.luiz.notes || 'Ausente — etapa pulada automaticamente'}</span>
                     )}
                     {request.approvals.luiz?.status === 'reprovado' && (
                       <span className="text-rose-800">Reprovado: {request.approvals.luiz.notes}</span>
@@ -980,7 +1013,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                       <span className="text-purple-800">Pendente de aprovação final</span>
                     )}
                     {request.approvals.luiz?.status === 'bloqueado' && (
-                      <span>Aguardando Eduardo</span>
+                      <span>Aguardando etapa anterior</span>
                     )}
                   </div>
                 </div>

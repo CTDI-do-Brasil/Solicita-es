@@ -37,16 +37,16 @@ import {
   Radio,
   BarChart3,
   KeyRound,
-  Mail,
-  Send,
   Check,
   Bell,
   Laptop,
-  Volume2
+  Volume2,
+  UserX,
+  UserCheck,
+  SkipForward
 } from 'lucide-react';
 import { VersionControlPanel } from './VersionControlPanel';
 import { ApproversView } from './ApproversView';
-import { SmtpConfigModal } from './SmtpConfigModal';
 import { playNotificationSound, sendDesktopNotification } from './NotificationCenter';
 
 interface MasterDeveloperViewProps {
@@ -98,35 +98,55 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   const [reqSectorFilter, setReqSectorFilter] = useState<string>('todos');
   const [reqStatusFilter, setReqStatusFilter] = useState<string>('todos');
 
-  // Email test states
-  const [showSmtpModal, setShowSmtpModal] = useState(false);
-  const [emailTestLoading, setEmailTestLoading] = useState(false);
-  const [emailTestFeedback, setEmailTestFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  // Approver Absence Control (DEV-only Automatic Skip)
+  const [absenceReasons, setAbsenceReasons] = useState<Record<ApproverName, string>>(() => {
+    const cfg = storage.getApproverAbsenceConfig();
+    return {
+      Fernando: cfg.Fernando?.reason || '',
+      Eduardo: cfg.Eduardo?.reason || '',
+      Luiz: cfg.Luiz?.reason || '',
+    };
+  });
+  const [absenceFeedback, setAbsenceFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const handleTriggerTestEmails = async () => {
-    setEmailTestLoading(true);
-    setEmailTestFeedback(null);
-    try {
-      const res = await fetch('/api/mail/test-full-flow', { method: 'POST' });
-      const data = await res.json();
-      if (res.ok) {
-        setEmailTestFeedback({
-          type: 'success',
-          message: data.message || 'E-mails de teste disparados com sucesso!',
-        });
-      } else {
-        setEmailTestFeedback({
-          type: 'error',
-          message: data.details ? `${data.error} — Detalhes: ${data.details}` : data.error || 'Falha ao disparar e-mails.',
-        });
-      }
-    } catch (err: any) {
-      setEmailTestFeedback({
+  const approverAbsence = useMemo(() => {
+    return storage.getApproverAbsenceConfig();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestsVersion]);
+
+  const activeApproversChain = useMemo(() => {
+    return APPROVAL_CHAIN.filter(name => !approverAbsence[name]?.absent);
+  }, [approverAbsence]);
+
+  const handleToggleApproverAbsence = (approverName: ApproverName) => {
+    setAbsenceFeedback(null);
+    const currentlyAbsent = Boolean(approverAbsence[approverName]?.absent);
+    const nextAbsent = !currentlyAbsent;
+    const reason = absenceReasons[approverName]?.trim();
+
+    const result = storage.setApproverAbsence(approverName, nextAbsent, currentUser, reason);
+    if (!result.ok) {
+      setAbsenceFeedback({
         type: 'error',
-        message: 'Erro ao conectar com a API de e-mails: ' + err.message,
+        message: result.error || 'Não foi possível alterar o status de ausência.',
       });
-    } finally {
-      setEmailTestLoading(false);
+      return;
+    }
+
+    if (nextAbsent) {
+      const movedMsg =
+        result.advancedCount > 0
+          ? ` ${result.advancedCount} pedido(s) pendente(s) avançado(s) automaticamente.`
+          : ' Novos pedidos e aprovações pularão esta etapa automaticamente.';
+      setAbsenceFeedback({
+        type: 'success',
+        message: `${approverName} marcado como ausente.${movedMsg}`,
+      });
+    } else {
+      setAbsenceFeedback({
+        type: 'success',
+        message: `${approverName} reativado na esteira de aprovação.`,
+      });
     }
   };
 
@@ -346,15 +366,6 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => setShowSmtpModal(true)}
-              className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors shadow-xs"
-              title="Configuração do Servidor de E-mail (SMTP)"
-            >
-              <Mail className="w-4 h-4 text-cyan-300" />
-              <span>Configuração SMTP</span>
-            </button>
-
-            <button
               onClick={() => setActiveTab('aprovadores')}
               className="px-3.5 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors shadow-xs"
             >
@@ -547,7 +558,15 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                   Dashboard Executivo & Esteira de Aprovações
                 </h2>
                 <p className="text-xs text-purple-200">
-                  Ordem de Aprovação: <strong>1º Fernando Silva ➔ 2º Eduardo Costa ➔ 3º Luiz Carlos Martins</strong>
+                  Fluxo ativo:{' '}
+                  <strong>
+                    {activeApproversChain.join(' ➔ ')} ➔ Compras
+                  </strong>
+                  {activeApproversChain.length < APPROVAL_CHAIN.length && (
+                    <span className="ml-2 text-amber-300 font-semibold">
+                      (Modo Ausência Ativo)
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -555,6 +574,142 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               <span className="text-xs text-purple-200 bg-white/10 px-2.5 py-1 rounded-lg border border-purple-300/30 font-medium">
                 Console Master Integrado
               </span>
+            </div>
+          </div>
+
+          {/* CONTROLE EXCLUSIVO DEV: AUSÊNCIA AUTOMÁTICA DE APROVADORES */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <SkipForward className="w-4 h-4 text-amber-600" />
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Ausência de Aprovadores (Pulo Automático)
+                  </h3>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 uppercase">
+                    Exclusivo DEV
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Marque um aprovador como ausente para que a esteira pule sua etapa automaticamente. Se Fernando estiver ausente, Eduardo assume a escolha do orçamento; se Luiz estiver ausente, o pedido vai direto para Compras após os ativos aprovarem.
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg shrink-0">
+                {activeApproversChain.length} de {APPROVAL_CHAIN.length} ativos
+              </span>
+            </div>
+
+            {absenceFeedback && (
+              <div
+                className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 border ${
+                  absenceFeedback.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-rose-50 text-rose-800 border-rose-200'
+                }`}
+              >
+                {absenceFeedback.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                )}
+                <span>{absenceFeedback.message}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {APPROVAL_CHAIN.map((apName, idx) => {
+                const cfg = approverAbsence[apName];
+                const isAbsent = Boolean(cfg?.absent);
+                const isLastActive = !isAbsent && activeApproversChain.length <= 1;
+                const pendingCount = allRequests.filter(
+                  r => r.purchaseStatus === 'em_aprovacao' && r.approvals?.currentApprover === apName
+                ).length;
+
+                return (
+                  <div
+                    key={apName}
+                    className={`rounded-xl border p-4 space-y-3 transition-all ${
+                      isAbsent
+                        ? 'bg-amber-50/70 border-amber-300'
+                        : 'bg-slate-50/60 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <span>{idx + 1}º {apName}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {pendingCount > 0
+                            ? `${pendingCount} pedido(s) na fila agora`
+                            : 'Sem pedidos parados na fila'}
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                          isAbsent
+                            ? 'bg-amber-200/80 text-amber-950 border-amber-400'
+                            : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        }`}
+                      >
+                        {isAbsent ? 'Ausente (Pulado)' : 'Ativo'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <input
+                        type="text"
+                        value={absenceReasons[apName] || ''}
+                        onChange={(e) =>
+                          setAbsenceReasons(prev => ({ ...prev, [apName]: e.target.value }))
+                        }
+                        disabled={isAbsent}
+                        placeholder="Motivo opcional (ex: Férias, Viagem)..."
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-amber-500 outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                      />
+                      {isAbsent && cfg?.reason && (
+                        <p className="text-[11px] text-amber-900 mt-1 font-medium">
+                          Motivo ativo: {cfg.reason}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isLastActive}
+                      onClick={() => handleToggleApproverAbsence(apName)}
+                      title={
+                        isLastActive
+                          ? 'Pelo menos 1 aprovador deve permanecer ativo na esteira'
+                          : isAbsent
+                            ? `Reativar ${apName} na esteira de aprovação`
+                            : `Marcar ${apName} como ausente (pular automaticamente)`
+                      }
+                      className={`w-full py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                        isAbsent
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                          : 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs'
+                      }`}
+                    >
+                      {isAbsent ? (
+                        <>
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Reativar {apName}</span>
+                        </>
+                      ) : (
+                        <>
+                          <UserX className="w-3.5 h-3.5" />
+                          <span>
+                            {pendingCount > 0
+                              ? `Marcar Ausente e Avançar (${pendingCount})`
+                              : `Marcar ${apName} como Ausente`}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -1211,44 +1366,6 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               </button>
             </div>
 
-            {/* Teste de E-mails Automáticos */}
-            <div className="p-4 bg-blue-50/70 rounded-xl border border-blue-200 space-y-3 sm:col-span-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-blue-950 font-bold text-sm">
-                  <Mail className="w-4 h-4 text-blue-600" />
-                  <span>Disparo de E-mails Automáticos (Teste de Todas as Etapas)</span>
-                </div>
-                <span className="text-[11px] font-bold text-blue-700 bg-blue-100 px-2.5 py-0.5 rounded-full">
-                  SMTP UOL Host
-                </span>
-              </div>
-              <p className="text-xs text-blue-800">
-                Dispara em sequência todos os modelos de e-mail (Gestor da Área, Compras e Aprovadores da Diretoria) para verificar a entrega direta no e-mail configurado.
-              </p>
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  onClick={() => setShowSmtpModal(true)}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                >
-                  <Mail className="w-3.5 h-3.5 text-cyan-300" />
-                  Configurar Servidor SMTP
-                </button>
-                <button
-                  onClick={handleTriggerTestEmails}
-                  disabled={emailTestLoading}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  {emailTestLoading ? 'Disparando E-mails...' : 'Disparar E-mails de Teste para apongeluppi@ctdi.com'}
-                </button>
-              </div>
-              {emailTestFeedback && (
-                <div className={`p-2.5 rounded-lg text-xs font-medium ${emailTestFeedback.type === 'success' ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-rose-100 text-rose-800 border border-rose-300'}`}>
-                  {emailTestFeedback.message}
-                </div>
-              )}
-            </div>
-
             {/* Teste de Notificações do Navegador / Web Push */}
             <div className="p-4 bg-indigo-50/70 rounded-xl border border-indigo-200 space-y-3 sm:col-span-2">
               <div className="flex items-center justify-between">
@@ -1434,7 +1551,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                       <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
                         {formRole === 'aprovador'
                           ? 'O papel principal já concede função de Aprovador Executivo.'
-                          : 'Mantém o papel principal e libera aprovação na esteira e e-mails de aprovador.'}
+                          : 'Mantém o papel principal e libera aprovação na esteira executiva.'}
                       </p>
                     </div>
                   </div>
@@ -1571,12 +1688,6 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
           </div>
         </div>
       )}
-
-      {/* SMTP CONFIGURATION MODAL */}
-      <SmtpConfigModal 
-        isOpen={showSmtpModal} 
-        onClose={() => setShowSmtpModal(false)} 
-      />
 
     </div>
   );

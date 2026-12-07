@@ -49,11 +49,20 @@ export type ApproverName = 'Fernando' | 'Eduardo' | 'Luiz';
 export const APPROVAL_CHAIN: ApproverName[] = ['Fernando', 'Eduardo', 'Luiz'];
 
 export interface ApproverStepState {
-  status: 'pendente' | 'aprovado' | 'reprovado' | 'bloqueado';
+  status: 'pendente' | 'aprovado' | 'reprovado' | 'bloqueado' | 'pulado';
   approvedAt?: string;
   approvedBy?: string;
   notes?: string;
 }
+
+export interface ApproverAbsenceInfo {
+  absent: boolean;
+  reason?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export type ApproverAbsenceConfig = Record<ApproverName, ApproverAbsenceInfo>;
 
 export interface PurchaseApprovals {
   currentApprover: ApproverName | 'concluido' | 'reprovado';
@@ -61,7 +70,7 @@ export interface PurchaseApprovals {
   sentByPurchasingUser?: string;
   history?: Array<{
     step: ApproverName;
-    action: 'aprovado' | 'reprovado';
+    action: 'aprovado' | 'reprovado' | 'pulado';
     by: string;
     at: string;
     notes?: string;

@@ -1,4 +1,4 @@
-import { User, PurchaseRequest, AppVersionRelease, VersionReviewer, InvoiceAttachment } from '../types';
+import { User, PurchaseRequest, AppVersionRelease, VersionReviewer, InvoiceAttachment, ApproverAbsenceConfig } from '../types';
 
 const API_BASE = '/api';
 
@@ -196,6 +196,31 @@ export const api = {
   async getReviewers(): Promise<VersionReviewer[] | null> {
     try {
       const res = await fetch(`${API_BASE}/versions/reviewers`);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
+
+  // Configuração de Ausência Automática dos Aprovadores (DEV)
+  async getApproverSettings(): Promise<ApproverAbsenceConfig | null> {
+    try {
+      const res = await fetch(`${API_BASE}/approver-settings`);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
+
+  async saveApproverSettings(settings: ApproverAbsenceConfig): Promise<ApproverAbsenceConfig | null> {
+    try {
+      const res = await fetch(`${API_BASE}/approver-settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(settings),
+      });
       if (!res.ok) return null;
       return await res.json();
     } catch {

@@ -61,6 +61,19 @@ export async function runAutoMigrations() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS is_approver BOOLEAN NOT NULL DEFAULT false;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS approver_level VARCHAR(50);
 
+      -- Tabela de controle de ausência automática dos aprovadores (configurada pelo DEV)
+      CREATE TABLE IF NOT EXISTS approver_settings (
+        approver_name VARCHAR(50) PRIMARY KEY,
+        is_absent BOOLEAN NOT NULL DEFAULT false,
+        reason TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_by VARCHAR(255)
+      );
+
+      INSERT INTO approver_settings (approver_name, is_absent)
+      VALUES ('Fernando', false), ('Eduardo', false), ('Luiz', false)
+      ON CONFLICT (approver_name) DO NOTHING;
+
       -- Tabela de controle de migrações automáticas
       CREATE TABLE IF NOT EXISTS app_migrations (
         id VARCHAR(100) PRIMARY KEY,

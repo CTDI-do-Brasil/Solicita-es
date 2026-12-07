@@ -111,14 +111,20 @@ export default function App() {
       setRequestsVersion(v => v + 1);
     };
 
+    const handleApproverSettingsUpdate = () => {
+      setRequestsVersion(v => v + 1);
+    };
+
     window.addEventListener('storage-requests-updated', handleRequestsUpdate);
     window.addEventListener('storage-users-updated', handleUsersUpdate);
     window.addEventListener('storage-auth-updated', handleAuthUpdate);
+    window.addEventListener('storage-approver-settings-updated', handleApproverSettingsUpdate);
 
     return () => {
       window.removeEventListener('storage-requests-updated', handleRequestsUpdate);
       window.removeEventListener('storage-users-updated', handleUsersUpdate);
       window.removeEventListener('storage-auth-updated', handleAuthUpdate);
+      window.removeEventListener('storage-approver-settings-updated', handleApproverSettingsUpdate);
     };
   }, []);
 

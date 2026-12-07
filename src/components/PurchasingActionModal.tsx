@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, PurchaseRequest, PurchaseOrderStatus, ProductQuote, RequestItem, PAYMENT_METHODS, InvoiceAttachment } from '../types';
+import { User, PurchaseRequest, PurchaseOrderStatus, ProductQuote, RequestItem, PAYMENT_METHODS, InvoiceAttachment, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
 import { api } from '../services/api';
 import { formatCurrency, formatDate, getSectorColor, getRequestPurchaseReleaseInfo, getPurchaseStatusInfo } from '../utils';
@@ -968,7 +968,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                           <div className="font-bold">3. Aprovação Diretoria</div>
                           <div className="text-[10px] opacity-80">
                             {status === 'em_aprovacao'
-                              ? 'Na alçada (Fernando ➔ Eduardo ➔ Luiz)'
+                              ? `Na alçada (${APPROVAL_CHAIN.filter(n => !storage.getApproverAbsenceConfig()[n]?.absent).join(' ➔ ')})`
                               : 'Ao clicar em "Enviar p/ Aprovadores"'}
                           </div>
                         </div>
@@ -980,7 +980,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                         {status === 'cancelado'
                           ? 'Solicitação marcada como Cancelada. Informe o motivo nas observações abaixo e salve.'
                           : status === 'em_aprovacao'
-                            ? 'Aguardando os 3 aprovadores. Ao concluir a 3ª aprovação, o status muda automaticamente para Pedido Emitido.'
+                            ? 'Aguardando os aprovadores ativos na alçada. Ao concluir a aprovação final, o status muda automaticamente para Pedido Emitido.'
                             : 'O status já está preenchido como Em Cotação. Ao enviar para a Diretoria, ele muda automaticamente para Em Aprovação.'}
                       </span>
 

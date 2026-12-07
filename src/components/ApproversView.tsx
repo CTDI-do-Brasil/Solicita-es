@@ -1,7 +1,19 @@
 import React, { useState, useMemo } from 'react';
 import { User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, ProductQuote } from '../types';
 import { storage } from '../storage';
-import { formatCurrency, formatDate, formatDateTime, getSectorColor, getProjectColor, getApproverFromUser, getPurchaseStatusInfo } from '../utils';
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  getSectorColor,
+  getProjectColor,
+  getApproverFromUser,
+  getPurchaseStatusInfo,
+  isApprovalChainCompleted,
+  hasFirstActiveApproverDecided,
+  getFirstActiveApproverName,
+  getApprovalsSummaryText
+} from '../utils';
 import { 
   ShieldCheck, 
   CheckCircle2, 
@@ -31,7 +43,8 @@ import {
   Users,
   X,
   Package,
-  ExternalLink
+  ExternalLink,
+  SkipForward
 } from 'lucide-react';
 
 const dedupeListText = (raw?: string, sep: string = ' | '): string => {
@@ -91,9 +104,14 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
   const [managerRejectionModalReq, setManagerRejectionModalReq] = useState<PurchaseRequest | null>(null);
   const [managerRejectionReason, setManagerRejectionReason] = useState('');
 
-  // Fetch all requests
+  // Fetch all requests and absence config
   const allRequests = useMemo(() => {
     return storage.getAllRequests();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestsVersion]);
+
+  const approverAbsence = useMemo(() => {
+    return storage.getApproverAbsenceConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestsVersion]);
 
@@ -128,7 +146,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     const waitingEduardo = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Eduardo');
     const waitingLuiz = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Luiz');
     const fullyApproved = approverPipelineRequests.filter(
-      r => r.approvals?.currentApprover === 'concluido' || (r.approvals?.luiz?.status === 'aprovado')
+      r => isApprovalChainCompleted(r.approvals)
     );
     const reproved = approverPipelineRequests.filter(
       r => r.purchaseStatus === 'reprovado_aprovadores' || r.approvals?.currentApprover === 'reprovado'
@@ -1339,9 +1357,9 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
 
                   <div className="flex items-center gap-2">
                     {/* Current Step Badge */}
-                    {currentStep === 'concluido' ? (
+                    {isApprovalChainCompleted(approvals) ? (
                       <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Aprovado 100% (3/3)
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {getApprovalsSummaryText(approvals)}
                       </span>
                     ) : currentStep === 'reprovado' || req.purchaseStatus === 'reprovado_aprovadores' ? (
                       <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1">
@@ -1456,12 +1474,10 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       req.purchaseStatus === 'reprovado_aprovadores' ||
                       req.purchaseStatus === 'cancelado';
 
-                    // Regra de alçada: após o 1º Aprovador (Fernando) aprovar e escolher a melhor opção,
-                    // as demais opções de orçamento não aparecem mais para o 2º (Eduardo) e 3º (Luiz) aprovadores.
-                    const isLockedByFirstApprover =
-                      approvals?.fernando?.status === 'aprovado' ||
-                      currentStep === 'Eduardo' ||
-                      currentStep === 'Luiz';
+                    // Regra de alçada: o 1º aprovador ativo (Fernando, ou Eduardo caso Fernando esteja ausente)
+                    // vê todas as cotações e escolhe a melhor opção; após aprovar, os próximos veem apenas a escolhida.
+                    const firstActiveApprover = getFirstActiveApproverName(approvals);
+                    const isLockedByFirstApprover = hasFirstActiveApproverDecided(approvals);
 
                     const showOnlyWinningQuote = isFinalized || isLockedByFirstApprover;
 
@@ -1512,7 +1528,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                               {isFinalized
                                 ? 'Orçamento Homologado do Pedido'
                                 : isLockedByFirstApprover
-                                  ? 'Orçamento Escolhido pelo 1º Aprovador (Fernando)'
+                                  ? `Orçamento Escolhido por ${firstActiveApprover}`
                                   : groups.length > 1
                                     ? `Escolha 1 Orçamento para Cada Produto (${groups.length} produtos)`
                                     : 'Escolha o Orçamento para Aprovação'}
@@ -1521,7 +1537,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                               {isFinalized
                                 ? 'Orçamento vencedor confirmado para este pedido.'
                                 : isLockedByFirstApprover
-                                  ? 'O 1º aprovador (Fernando) já escolheu a melhor opção. As demais cotações não são exibidas para o 2º e 3º aprovadores.'
+                                  ? `${firstActiveApprover} já escolheu a melhor opção. As demais cotações não são exibidas para os próximos aprovadores.`
                                   : 'Compare fornecedor, preço, frete e condições abaixo e clique no orçamento desejado antes de aprovar.'}
                             </p>
                           </div>
@@ -1533,7 +1549,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                             {isFinalized
                               ? `${groups.length} ${groups.length === 1 ? 'item aprovado' : 'itens aprovados'}`
                               : isLockedByFirstApprover
-                                ? 'Opção definida por Fernando'
+                                ? `Opção definida por ${firstActiveApprover}`
                                 : `${totalQuotesCount} ${totalQuotesCount === 1 ? 'orçamento' : 'orçamentos'} em análise`}
                           </span>
                         </div>
@@ -1787,6 +1803,8 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       <div className={`p-3 rounded-xl border ${
                         approvals?.fernando?.status === 'aprovado'
                           ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
+                          : approvals?.fernando?.status === 'pulado'
+                          ? 'bg-slate-100 border-slate-300 text-slate-700'
                           : approvals?.fernando?.status === 'reprovado'
                           ? 'bg-rose-50/70 border-rose-300 text-rose-900'
                           : currentStep === 'Fernando'
@@ -1797,6 +1815,10 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                           <span>1º Fernando</span>
                           {approvals?.fernando?.status === 'aprovado' ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          ) : approvals?.fernando?.status === 'pulado' ? (
+                            <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-black inline-flex items-center gap-1">
+                              <SkipForward className="w-3 h-3" /> PULADO
+                            </span>
                           ) : approvals?.fernando?.status === 'reprovado' ? (
                             <XCircle className="w-4 h-4 text-rose-600" />
                           ) : currentStep === 'Fernando' ? (
@@ -1815,6 +1837,11 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                 <div className="text-emerald-700 italic mt-0.5">"{approvals.fernando.notes}"</div>
                               )}
                             </div>
+                          ) : approvals?.fernando?.status === 'pulado' ? (
+                            <div>
+                              <div className="font-semibold text-slate-700">Pulado por ausência</div>
+                              <div className="text-slate-600 italic mt-0.5">{approvals.fernando.notes || 'Etapa pulada automaticamente.'}</div>
+                            </div>
                           ) : approvals?.fernando?.status === 'reprovado' ? (
                             <div>
                               <div className="font-semibold text-rose-800">Reprovado em {formatDateTime(approvals.fernando.approvedAt)}</div>
@@ -1832,6 +1859,8 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       <div className={`p-3 rounded-xl border ${
                         approvals?.eduardo?.status === 'aprovado'
                           ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
+                          : approvals?.eduardo?.status === 'pulado'
+                          ? 'bg-slate-100 border-slate-300 text-slate-700'
                           : approvals?.eduardo?.status === 'reprovado'
                           ? 'bg-rose-50/70 border-rose-300 text-rose-900'
                           : currentStep === 'Eduardo'
@@ -1842,6 +1871,10 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                           <span>2º Eduardo</span>
                           {approvals?.eduardo?.status === 'aprovado' ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          ) : approvals?.eduardo?.status === 'pulado' ? (
+                            <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-black inline-flex items-center gap-1">
+                              <SkipForward className="w-3 h-3" /> PULADO
+                            </span>
                           ) : approvals?.eduardo?.status === 'reprovado' ? (
                             <XCircle className="w-4 h-4 text-rose-600" />
                           ) : currentStep === 'Eduardo' ? (
@@ -1860,13 +1893,22 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                 <div className="text-emerald-700 italic mt-0.5">"{approvals.eduardo.notes}"</div>
                               )}
                             </div>
+                          ) : approvals?.eduardo?.status === 'pulado' ? (
+                            <div>
+                              <div className="font-semibold text-slate-700">Pulado por ausência</div>
+                              <div className="text-slate-600 italic mt-0.5">{approvals.eduardo.notes || 'Etapa pulada automaticamente.'}</div>
+                            </div>
                           ) : approvals?.eduardo?.status === 'reprovado' ? (
                             <div>
                               <div className="font-semibold text-rose-800">Reprovado em {formatDateTime(approvals.eduardo.approvedAt)}</div>
                               <div className="text-rose-700 italic mt-0.5">"{approvals.eduardo.notes}"</div>
                             </div>
                           ) : currentStep === 'Eduardo' ? (
-                            <span className="text-indigo-800">Aguardando validação</span>
+                            <span className="text-indigo-800">
+                              {approvals?.fernando?.status === 'pulado'
+                                ? 'Fernando ausente — escolha o orçamento e aprove'
+                                : 'Aguardando validação'}
+                            </span>
                           ) : (
                             <span className="text-slate-400 italic">Aguardando Fernando</span>
                           )}
@@ -1877,6 +1919,8 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       <div className={`p-3 rounded-xl border ${
                         approvals?.luiz?.status === 'aprovado'
                           ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
+                          : approvals?.luiz?.status === 'pulado'
+                          ? 'bg-slate-100 border-slate-300 text-slate-700'
                           : approvals?.luiz?.status === 'reprovado'
                           ? 'bg-rose-50/70 border-rose-300 text-rose-900'
                           : currentStep === 'Luiz'
@@ -1887,6 +1931,10 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                           <span>3º Luiz</span>
                           {approvals?.luiz?.status === 'aprovado' ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          ) : approvals?.luiz?.status === 'pulado' ? (
+                            <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-black inline-flex items-center gap-1">
+                              <SkipForward className="w-3 h-3" /> PULADO
+                            </span>
                           ) : approvals?.luiz?.status === 'reprovado' ? (
                             <XCircle className="w-4 h-4 text-rose-600" />
                           ) : currentStep === 'Luiz' ? (
@@ -1903,6 +1951,11 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                 <div className="text-emerald-700 italic mt-0.5">"{approvals.luiz.notes}"</div>
                               )}
                             </div>
+                          ) : approvals?.luiz?.status === 'pulado' ? (
+                            <div>
+                              <div className="font-semibold text-slate-700">Pulado por ausência</div>
+                              <div className="text-slate-600 italic mt-0.5">{approvals.luiz.notes || 'Etapa pulada automaticamente.'}</div>
+                            </div>
                           ) : approvals?.luiz?.status === 'reprovado' ? (
                             <div>
                               <div className="font-semibold text-rose-800">Reprovado em {formatDateTime(approvals.luiz.approvedAt)}</div>
@@ -1910,8 +1963,10 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                             </div>
                           ) : currentStep === 'Luiz' ? (
                             <span className="text-purple-800">Aguardando aprovação final</span>
+                          ) : approverAbsence.Luiz?.absent ? (
+                            <span className="text-amber-700 italic">Ausente — será pulado automaticamente</span>
                           ) : (
-                            <span className="text-slate-400 italic">Aguardando Eduardo</span>
+                            <span className="text-slate-400 italic">Aguardando etapa anterior</span>
                           )}
                         </div>
                       </div>
@@ -1947,9 +2002,15 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                             className="flex-1 sm:flex-initial px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                           >
                             <Check className="w-4 h-4" />
-                            {currentStep === 'Luiz' 
-                              ? 'Aprovar (100%)' 
-                              : `Aprovar como ${approverToAct}`}
+                            {(() => {
+                              const curIdx = APPROVAL_CHAIN.indexOf(approverToAct);
+                              const willConcludeNow =
+                                curIdx >= 0 &&
+                                APPROVAL_CHAIN.slice(curIdx + 1).every(n => approverAbsence[n]?.absent);
+                              return willConcludeNow
+                                ? 'Aprovar e Liberar para Compras'
+                                : `Aprovar como ${approverToAct}`;
+                            })()}
                           </button>
 
                           <button
