@@ -89,6 +89,8 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   const [formPosition, setFormPosition] = useState('');
   const [formPassword, setFormPassword] = useState('');
   const [formProjects, setFormProjects] = useState<ProjectType[]>(['Manutenção/Engenharia']);
+  const [formIsApprover, setFormIsApprover] = useState(false);
+  const [formApproverLevel, setFormApproverLevel] = useState<ApproverName | ''>('');
   const [userFormError, setUserFormError] = useState('');
 
   // Request Management State
@@ -152,7 +154,10 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   const filteredUsers = useMemo(() => {
     return users.filter(u => {
       const matchSector = userSectorFilter === 'todos' || u.sector === userSectorFilter;
-      const matchRole = userRoleFilter === 'todos' || u.role === userRoleFilter;
+      const matchRole =
+        userRoleFilter === 'todos' ||
+        u.role === userRoleFilter ||
+        (userRoleFilter === 'aprovador' && Boolean(u.isApprover));
       const matchSearch = !userSearch.trim() || 
         u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
         u.email.toLowerCase().includes(userSearch.toLowerCase()) ||
@@ -189,6 +194,8 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     setFormPosition('');
     setFormPassword('');
     setFormProjects(['Manutenção/Engenharia']);
+    setFormIsApprover(false);
+    setFormApproverLevel('');
     setUserFormError('');
     setShowUserModal(true);
   };
@@ -208,6 +215,8 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         ? [user.allowedProjects as ProjectType]
         : ['Manutenção/Engenharia']);
     setFormProjects(projs);
+    setFormIsApprover(user.role === 'aprovador' || Boolean(user.isApprover));
+    setFormApproverLevel(user.approverLevel || '');
     setUserFormError('');
     setShowUserModal(true);
   };
@@ -238,6 +247,9 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     }
 
     const resolvedProjects = requiresProjects ? formProjects : [...ALL_PROJECTS];
+    const resolvedIsApprover = formRole === 'aprovador' ? true : formIsApprover;
+    const resolvedApproverLevel: ApproverName | undefined =
+      resolvedIsApprover && formApproverLevel ? formApproverLevel : undefined;
 
     if (editingUser) {
       storage.updateUser(editingUser.id, {
@@ -247,6 +259,8 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         role: formRole,
         position: formPosition.trim(),
         allowedProjects: resolvedProjects,
+        isApprover: resolvedIsApprover,
+        approverLevel: resolvedApproverLevel,
         ...(formPassword.trim() ? { password: formPassword.trim() } : {}),
       });
     } else {
@@ -258,6 +272,8 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         position: formPosition.trim(),
         password: formPassword.trim() || '123456',
         allowedProjects: resolvedProjects,
+        isApprover: resolvedIsApprover,
+        approverLevel: resolvedApproverLevel,
       });
     }
 
@@ -669,31 +685,38 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
 
                           {/* Role */}
                           <td className="py-3 px-4">
-                            {u.role === 'gestor' && (
-                              <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold text-[11px] inline-flex items-center gap-1">
-                                <ShieldCheck className="w-3 h-3" /> Gestor Responsável
-                              </span>
-                            )}
-                            {u.role === 'compras' && (
-                              <span className="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 font-semibold text-[11px] inline-flex items-center gap-1">
-                                <ShoppingBag className="w-3 h-3" /> Setor de Compras
-                              </span>
-                            )}
-                            {u.role === 'colaborador' && (
-                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium text-[11px]">
-                                Colaborador
-                              </span>
-                            )}
-                            {u.role === 'aprovador' && (
-                              <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-semibold text-[11px] inline-flex items-center gap-1">
-                                <ShieldCheck className="w-3 h-3" /> Aprovador
-                              </span>
-                            )}
-                            {u.role === 'master' && (
-                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[11px]">
-                                Desenvolvedor Master
-                              </span>
-                            )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {u.role === 'gestor' && (
+                                <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold text-[11px] inline-flex items-center gap-1">
+                                  <ShieldCheck className="w-3 h-3" /> Gestor Responsável
+                                </span>
+                              )}
+                              {u.role === 'compras' && (
+                                <span className="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800 font-semibold text-[11px] inline-flex items-center gap-1">
+                                  <ShoppingBag className="w-3 h-3" /> Setor de Compras
+                                </span>
+                              )}
+                              {u.role === 'colaborador' && (
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-medium text-[11px]">
+                                  Colaborador
+                                </span>
+                              )}
+                              {u.role === 'aprovador' && (
+                                <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-semibold text-[11px] inline-flex items-center gap-1">
+                                  <ShieldCheck className="w-3 h-3" /> Aprovador{u.approverLevel ? ` (${u.approverLevel})` : ''}
+                                </span>
+                              )}
+                              {u.role === 'master' && (
+                                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[11px]">
+                                  Desenvolvedor Master
+                                </span>
+                              )}
+                              {u.isApprover && u.role !== 'aprovador' && (
+                                <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-200 font-semibold text-[11px] inline-flex items-center gap-1">
+                                  <ShieldCheck className="w-3 h-3" /> + Aprovador{u.approverLevel ? ` (${u.approverLevel})` : ''}
+                                </span>
+                              )}
+                            </div>
                           </td>
 
                           {/* Position */}
@@ -1383,6 +1406,76 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* Função acumulada: Também é Aprovador */}
+              <div
+                className={`rounded-xl border p-3 transition-all ${
+                  formRole === 'aprovador' || formIsApprover
+                    ? 'bg-purple-50/80 border-purple-300'
+                    : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                        formRole === 'aprovador' || formIsApprover
+                          ? 'bg-purple-600 text-white'
+                          : 'bg-white border border-slate-200 text-slate-400'
+                      }`}
+                    >
+                      <ShieldCheck className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">
+                        Também é Aprovador
+                      </div>
+                      <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                        {formRole === 'aprovador'
+                          ? 'O papel principal já concede função de Aprovador Executivo.'
+                          : 'Mantém o papel principal e libera aprovação na esteira e e-mails de aprovador.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={formRole === 'aprovador'}
+                    onClick={() => setFormIsApprover(prev => !prev)}
+                    aria-pressed={formRole === 'aprovador' || formIsApprover}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed ${
+                      formRole === 'aprovador' || formIsApprover ? 'bg-purple-600' : 'bg-slate-300'
+                    }`}
+                    title="Ativar ou desativar função de Aprovador para este usuário"
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                        formRole === 'aprovador' || formIsApprover ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {(formRole === 'aprovador' || formIsApprover) && (
+                  <div className="mt-3 pt-2.5 border-t border-purple-200/80">
+                    <label className="block text-[11px] font-bold text-purple-900 uppercase tracking-wider mb-1">
+                      Etapa na Esteira de Aprovação
+                    </label>
+                    <select
+                      value={formApproverLevel}
+                      onChange={(e) => setFormApproverLevel(e.target.value as ApproverName | '')}
+                      className="w-full px-3 py-1.5 bg-white border border-purple-300 rounded-lg text-xs text-slate-900 font-semibold focus:ring-2 focus:ring-purple-500 outline-hidden"
+                    >
+                      <option value="">Automático (detectar pelo nome)</option>
+                      {APPROVAL_CHAIN.map((ap, idx) => (
+                        <option key={ap} value={ap}>
+                          {idx + 1}º Aprovador ({ap})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div>

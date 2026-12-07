@@ -81,6 +81,8 @@ export interface User {
   avatarUrl?: string;
   password?: string;
   allowedProjects?: ProjectType[];
+  isApprover?: boolean;
+  approverLevel?: ApproverName;
   createdAt: string;
 }
 

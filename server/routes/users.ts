@@ -27,6 +27,8 @@ function mapRowToUser(row: any) {
     avatarUrl: row.avatar_url,
     password: row.password || '123456',
     allowedProjects: parseAllowedProjects(row.allowed_projects, row.role),
+    isApprover: Boolean(row.is_approver) || row.role === 'aprovador',
+    approverLevel: row.approver_level || undefined,
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
   };
 }
@@ -51,10 +53,12 @@ router.post('/', async (req: Request, res: Response) => {
     const allowedProjects = data.allowedProjects !== undefined
       ? (Array.isArray(data.allowedProjects) ? JSON.stringify(data.allowedProjects) : String(data.allowedProjects))
       : JSON.stringify(['Manutenção/Engenharia']);
+    const isApprover = data.role === 'aprovador' ? true : Boolean(data.isApprover);
+    const approverLevel = isApprover && data.approverLevel ? String(data.approverLevel) : null;
 
     const query = `
-      INSERT INTO users (id, name, email, role, sector, position, avatar_url, password, allowed_projects, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      INSERT INTO users (id, name, email, role, sector, position, avatar_url, password, allowed_projects, is_approver, approver_level, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       ON CONFLICT (email) DO UPDATE SET
         name = EXCLUDED.name,
         role = EXCLUDED.role,
@@ -62,7 +66,9 @@ router.post('/', async (req: Request, res: Response) => {
         position = EXCLUDED.position,
         avatar_url = EXCLUDED.avatar_url,
         password = COALESCE(EXCLUDED.password, users.password),
-        allowed_projects = COALESCE(EXCLUDED.allowed_projects, users.allowed_projects)
+        allowed_projects = COALESCE(EXCLUDED.allowed_projects, users.allowed_projects),
+        is_approver = EXCLUDED.is_approver,
+        approver_level = EXCLUDED.approver_level
       RETURNING *;
     `;
 
@@ -76,6 +82,8 @@ router.post('/', async (req: Request, res: Response) => {
       data.avatarUrl || null,
       data.password || '123456',
       allowedProjects,
+      isApprover,
+      approverLevel,
       data.createdAt || now
     ];
 
@@ -135,6 +143,13 @@ router.put('/:id', async (req: Request, res: Response) => {
     const allowedProjects = data.allowedProjects !== undefined
       ? (Array.isArray(data.allowedProjects) ? JSON.stringify(data.allowedProjects) : String(data.allowedProjects))
       : null;
+    const isApprover = data.isApprover !== undefined
+      ? (data.role === 'aprovador' ? true : Boolean(data.isApprover))
+      : (data.role === 'aprovador' ? true : null);
+    const hasApproverLevel = Object.prototype.hasOwnProperty.call(data, 'approverLevel') || data.isApprover === false;
+    const approverLevel = data.isApprover === false && data.role !== 'aprovador'
+      ? null
+      : (data.approverLevel || null);
 
     const query = `
       UPDATE users SET
@@ -145,12 +160,27 @@ router.put('/:id', async (req: Request, res: Response) => {
         position = COALESCE($5, position),
         avatar_url = COALESCE($6, avatar_url),
         password = COALESCE($7, password),
-        allowed_projects = COALESCE($8, allowed_projects)
-      WHERE id = $9
+        allowed_projects = COALESCE($8, allowed_projects),
+        is_approver = COALESCE($9, is_approver),
+        approver_level = CASE WHEN $10::boolean THEN $11 ELSE approver_level END
+      WHERE id = $12
       RETURNING *;
     `;
 
-    const values = [data.name, data.email, data.role, data.sector, data.position, data.avatarUrl, data.password, allowedProjects, id];
+    const values = [
+      data.name,
+      data.email,
+      data.role,
+      data.sector,
+      data.position,
+      data.avatarUrl,
+      data.password,
+      allowedProjects,
+      isApprover,
+      hasApproverLevel,
+      approverLevel,
+      id
+    ];
     const result = await pool.query(query, values);
 
     if (result.rows.length === 0) {

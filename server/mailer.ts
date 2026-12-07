@@ -462,8 +462,17 @@ export async function getPurchasingEmails(): Promise<string[]> {
 export async function getApproverEmailByName(approverName: string): Promise<string[]> {
   try {
     const namePattern = `%${approverName.toLowerCase()}%`;
+    // 1. Prioriza usuários configurados explicitamente com approver_level = approverName
+    const explicitRes = await pool.query(
+      "SELECT email FROM users WHERE (role = 'aprovador' OR is_approver = true) AND LOWER(COALESCE(approver_level, '')) = LOWER($1)",
+      [approverName]
+    );
+    const explicitEmails = explicitRes.rows.map((r: any) => r.email).filter(Boolean);
+    if (explicitEmails.length > 0) return explicitEmails;
+
+    // 2. Fallback por correspondência do nome entre aprovadores (papel principal ou função acumulada is_approver)
     const res = await pool.query(
-      "SELECT email FROM users WHERE role = 'aprovador' AND LOWER(name) LIKE $1",
+      "SELECT email FROM users WHERE (role = 'aprovador' OR is_approver = true) AND LOWER(name) LIKE $1",
       [namePattern]
     );
     const emails = res.rows.map((r: any) => r.email).filter(Boolean);

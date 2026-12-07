@@ -483,7 +483,8 @@ export default function App() {
   const canOpenTeamModal =
     activeModalUser.role === 'gestor' ||
     activeModalUser.role === 'master' ||
-    activeModalUser.role === 'aprovador';
+    activeModalUser.role === 'aprovador' ||
+    Boolean(activeModalUser.isApprover);
 
   const getRoleDisplayLabel = (role: User['role']) => {
     switch (role) {

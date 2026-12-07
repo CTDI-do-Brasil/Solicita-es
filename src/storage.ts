@@ -131,7 +131,7 @@ export function normalizeAllowedProjects(raw: any, role?: string): ProjectType[]
  */
 export function canSendDirectToPurchasing(user?: User | null): boolean {
   if (!user) return false;
-  return user.sector === 'TI' || user.role === 'gestor' || user.role === 'aprovador';
+  return user.sector === 'TI' || user.role === 'gestor' || user.role === 'aprovador' || Boolean(user.isApprover);
 }
 
 export const storage = {
@@ -298,7 +298,7 @@ export const storage = {
   // ISOLATION: A sector cannot see requests from other sectors, but Compras, Master and Aprovadores see all
   getRequestsForUser(user: User): PurchaseRequest[] {
     const all = this.getAllRequests();
-    if (user.role === 'compras' || user.sector === 'Compras' || user.role === 'master' || user.role === 'aprovador') {
+    if (user.role === 'compras' || user.sector === 'Compras' || user.role === 'master' || user.role === 'aprovador' || user.isApprover) {
       return all;
     }
     return all.filter(r => r.sector === user.sector);
@@ -888,8 +888,11 @@ export const storage = {
     position: string; 
     password?: string;
     allowedProjects?: ProjectType[];
+    isApprover?: boolean;
+    approverLevel?: ApproverName;
   }): User {
     const allUsers = this.getUsers();
+    const isApprover = data.role === 'aprovador' ? true : Boolean(data.isApprover);
     const newUser: User = {
       id: `user-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       name: data.name,
@@ -899,6 +902,8 @@ export const storage = {
       position: data.position || 'Colaborador',
       password: data.password?.trim() || '123456',
       allowedProjects: normalizeAllowedProjects(data.allowedProjects, data.role),
+      isApprover,
+      approverLevel: isApprover && data.approverLevel ? data.approverLevel : undefined,
       createdAt: new Date().toISOString(),
     };
 
@@ -914,11 +919,17 @@ export const storage = {
     if (index === -1) return false;
 
     const updatedData = { ...data };
+    const nextRole = updatedData.role || allUsers[index].role;
     if (updatedData.allowedProjects !== undefined) {
       updatedData.allowedProjects = normalizeAllowedProjects(
         updatedData.allowedProjects,
-        updatedData.role || allUsers[index].role
+        nextRole
       );
+    }
+    if (nextRole === 'aprovador') {
+      updatedData.isApprover = true;
+    } else if (updatedData.isApprover === false) {
+      updatedData.approverLevel = undefined;
     }
 
     allUsers[index] = {

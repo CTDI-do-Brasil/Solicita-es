@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, UserRole, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS } from '../types';
+import { User, UserRole, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS, ApproverName, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
 import { getSectorColor, getProjectColor } from '../utils';
 import { 
@@ -74,6 +74,8 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
 
   const [selectedRole, setSelectedRole] = useState<UserRole>('colaborador');
   const [selectedSector, setSelectedSector] = useState<SectorType>(managerSector);
+  const [alsoApprover, setAlsoApprover] = useState(false);
+  const [approverLevel, setApproverLevel] = useState<ApproverName | ''>('');
   const [listScope, setListScope] = useState<'setor' | 'todos'>('setor');
 
   const [allUsers, setAllUsers] = useState<User[]>(() => {
@@ -187,6 +189,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
       let newUser: User;
 
       if (isMaster) {
+        const resolvedIsApprover = selectedRole === 'aprovador' ? true : alsoApprover;
         newUser = storage.createMasterUser({
           name: name.trim(),
           email: email.trim().toLowerCase(),
@@ -195,6 +198,8 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
           position: position.trim(),
           password: chosenPassword,
           allowedProjects: requiresProjects ? selectedProjects : [...ALL_PROJECTS],
+          isApprover: resolvedIsApprover,
+          approverLevel: resolvedIsApprover && approverLevel ? approverLevel : undefined,
         });
       } else {
         newUser = storage.createUserByManager(manager, {
@@ -212,13 +217,16 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
       setPosition('');
       setInitialPassword('');
       setSelectedProjects(['Manutenção/Engenharia']);
+      setAlsoApprover(false);
+      setApproverLevel('');
 
       if (isMaster) {
+        const approverTag = newUser.isApprover && newUser.role !== 'aprovador' ? ' + Aprovador' : '';
         const extra = requiresProjects && Array.isArray(newUser.allowedProjects)
           ? ` • Projetos: ${newUser.allowedProjects.join(', ')}`
           : ' • Todos os Projetos';
         setSuccessMsg(
-          `Usuário "${newUser.name}" (${getRoleLabel(newUser.role)} • ${newUser.sector}) cadastrado com sucesso!${extra}.`
+          `Usuário "${newUser.name}" (${getRoleLabel(newUser.role)}${approverTag} • ${newUser.sector}) cadastrado com sucesso!${extra}.`
         );
       } else {
         const projLabel = Array.isArray(newUser.allowedProjects) ? newUser.allowedProjects.join(', ') : 'Manutenção/Engenharia';
@@ -492,6 +500,68 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                     </select>
                   </div>
                 </div>
+
+                {/* Toggle: Também é Aprovador */}
+                <div
+                  className={`rounded-xl border p-2.5 transition-all ${
+                    selectedRole === 'aprovador' || alsoApprover
+                      ? 'bg-purple-50/80 border-purple-300'
+                      : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck
+                        className={`w-4 h-4 shrink-0 ${
+                          selectedRole === 'aprovador' || alsoApprover ? 'text-purple-600' : 'text-slate-400'
+                        }`}
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-slate-900">Também é Aprovador</div>
+                        <div className="text-[10px] text-slate-500">
+                          {selectedRole === 'aprovador'
+                            ? 'Função de Aprovador já ativa pelo papel principal.'
+                            : 'Acumula aprovação na esteira executiva e recebimento de e-mails de aprovador.'}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={selectedRole === 'aprovador'}
+                      onClick={() => setAlsoApprover(prev => !prev)}
+                      aria-pressed={selectedRole === 'aprovador' || alsoApprover}
+                      className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed ${
+                        selectedRole === 'aprovador' || alsoApprover ? 'bg-purple-600' : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                          selectedRole === 'aprovador' || alsoApprover ? 'translate-x-5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {(selectedRole === 'aprovador' || alsoApprover) && (
+                    <div className="mt-2 pt-2 border-t border-purple-200/70">
+                      <label className="block text-[10px] font-bold text-purple-900 uppercase tracking-wider mb-1">
+                        Etapa na Esteira de Aprovação
+                      </label>
+                      <select
+                        value={approverLevel}
+                        onChange={(e) => setApproverLevel(e.target.value as ApproverName | '')}
+                        className="w-full px-2.5 py-1 bg-white border border-purple-300 rounded-lg text-xs text-slate-900 font-semibold focus:ring-2 focus:ring-purple-500 outline-hidden"
+                      >
+                        <option value="">Automático (detectar pelo nome)</option>
+                        {APPROVAL_CHAIN.map((ap, idx) => (
+                          <option key={ap} value={ap}>
+                            {idx + 1}º Aprovador ({ap})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -741,12 +811,17 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                             )}
                             {u.role === 'aprovador' && (
                               <span className="text-[10px] px-1.5 py-0.2 bg-purple-100 text-purple-800 rounded font-medium shrink-0">
-                                Aprovador
+                                Aprovador{u.approverLevel ? ` (${u.approverLevel})` : ''}
                               </span>
                             )}
                             {u.role === 'colaborador' && (
                               <span className="text-[10px] px-1.5 py-0.2 bg-slate-100 text-slate-700 rounded font-medium shrink-0">
                                 Solicitante
+                              </span>
+                            )}
+                            {u.isApprover && u.role !== 'aprovador' && (
+                              <span className="text-[10px] px-1.5 py-0.2 bg-purple-100 text-purple-800 border border-purple-200 rounded font-semibold shrink-0">
+                                + Aprovador{u.approverLevel ? ` (${u.approverLevel})` : ''}
                               </span>
                             )}
                             {isMaster && listScope === 'todos' && (
@@ -781,6 +856,48 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                        {isMaster && u.role !== 'aprovador' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextIsApprover = !u.isApprover;
+                              storage.updateUser(u.id, {
+                                isApprover: nextIsApprover,
+                                approverLevel: nextIsApprover ? u.approverLevel : undefined,
+                              });
+                              setAllUsers(prev =>
+                                prev.map(item =>
+                                  item.id === u.id
+                                    ? {
+                                        ...item,
+                                        isApprover: nextIsApprover,
+                                        approverLevel: nextIsApprover ? item.approverLevel : undefined,
+                                      }
+                                    : item
+                                )
+                              );
+                              setSuccessMsg(
+                                nextIsApprover
+                                  ? `Função de Aprovador ativada para "${u.name}".`
+                                  : `Função de Aprovador removida de "${u.name}".`
+                              );
+                            }}
+                            className={`px-2 py-1 text-xs font-semibold rounded-lg border flex items-center gap-1 transition-colors cursor-pointer ${
+                              u.isApprover
+                                ? 'bg-purple-100 text-purple-900 border-purple-300 hover:bg-purple-200'
+                                : 'bg-white text-purple-700 border-purple-200 hover:bg-purple-50'
+                            }`}
+                            title={
+                              u.isApprover
+                                ? `Remover função de Aprovador de ${u.name}`
+                                : `Conceder função de Aprovador para ${u.name}`
+                            }
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5 text-purple-600" />
+                            <span>{u.isApprover ? 'Aprovador ✓' : '+ Aprovador'}</span>
+                          </button>
+                        )}
+
                         {u.role === 'colaborador' && (
                           <button
                             type="button"

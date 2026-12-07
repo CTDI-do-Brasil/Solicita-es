@@ -117,6 +117,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
       currentUser.role === 'master' || 
       currentUser.role === 'compras' || 
       currentUser.role === 'aprovador' || 
+      Boolean(currentUser.isApprover) ||
       currentUser.role === 'gestor' || 
       Boolean(detectedApprover)
     );

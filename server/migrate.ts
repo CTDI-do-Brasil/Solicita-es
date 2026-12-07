@@ -57,6 +57,10 @@ export async function runAutoMigrations() {
       ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS payment_method VARCHAR(255);
       ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS invoices JSONB DEFAULT '[]'::jsonb;
 
+      -- Garantir colunas de função acumulada de Aprovador na tabela users
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS is_approver BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS approver_level VARCHAR(50);
+
       -- Tabela de controle de migrações automáticas
       CREATE TABLE IF NOT EXISTS app_migrations (
         id VARCHAR(100) PRIMARY KEY,

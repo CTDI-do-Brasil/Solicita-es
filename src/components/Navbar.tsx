@@ -291,14 +291,22 @@ export const Navbar: React.FC<NavbarProps> = ({
           {!isMaster && onSelectAppArea && (
             <div className="hidden sm:flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs shrink-0">
               <button
-                onClick={() => onSelectAppArea(currentUser.role === 'compras' ? 'compras' : 'setor')}
+                onClick={() =>
+                  onSelectAppArea(
+                    currentUser.role === 'compras' || currentUser.sector === 'Compras' ? 'compras' : 'setor'
+                  )
+                }
                 className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeAppArea !== 'aprovadores'
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <span>{currentUser.role === 'compras' ? 'Central Compras' : `Meu Setor (${currentUser.sector})`}</span>
+                <span>
+                  {currentUser.role === 'compras' || currentUser.sector === 'Compras'
+                    ? 'Central Compras'
+                    : `Meu Setor (${currentUser.sector})`}
+                </span>
               </button>
 
               <button
@@ -721,7 +729,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             </span>
                           </div>
                           {users
-                            .filter(u => u.role === 'aprovador' || u.id.startsWith('user-aprovador-'))
+                            .filter(u => u.role === 'aprovador' || u.isApprover || u.id.startsWith('user-aprovador-'))
                             .map(u => (
                               <button
                                 key={u.id}

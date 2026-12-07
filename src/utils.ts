@@ -1,4 +1,4 @@
-import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, User, PurchaseRequest, ApproverName } from './types';
+import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN } from './types';
 
 export function formatCurrency(value?: number | null): string {
   if (value === undefined || value === null || isNaN(value)) {
@@ -640,9 +640,17 @@ export function isOrderDelayed(request?: PurchaseRequest | null): boolean {
   return false;
 }
 
+export function isUserApprover(user?: User | null): boolean {
+  if (!user) return false;
+  return user.role === 'aprovador' || Boolean(user.isApprover);
+}
+
 export function getApproverFromUser(user: User): ApproverName | null {
-  if (user.role === 'aprovador' || user.role === 'master') {
-    const nameLower = user.name.toLowerCase();
+  if (user.role === 'aprovador' || user.role === 'master' || user.isApprover) {
+    if (user.approverLevel && APPROVAL_CHAIN.includes(user.approverLevel)) {
+      return user.approverLevel;
+    }
+    const nameLower = (user.name || '').toLowerCase();
     if (nameLower.includes('fernando') && !nameLower.includes('luiz')) return 'Fernando';
     if (nameLower.includes('eduardo')) return 'Eduardo';
     if (nameLower.includes('luiz')) return 'Luiz';
