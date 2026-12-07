@@ -39,9 +39,10 @@ export const api = {
     }
   },
 
-  async deleteUser(userId: string): Promise<boolean> {
+  async deleteUser(userId: string, email?: string): Promise<boolean> {
     try {
-      const res = await fetch(`${API_BASE}/users/${userId}`, { method: 'DELETE' });
+      const query = email ? `?email=${encodeURIComponent(email)}` : '';
+      const res = await fetch(`${API_BASE}/users/${encodeURIComponent(userId)}${query}`, { method: 'DELETE' });
       return res.ok;
     } catch {
       return false;

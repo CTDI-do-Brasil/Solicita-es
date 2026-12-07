@@ -4,10 +4,14 @@ import { api } from './services/api';
 import { isLocalEnvironment } from './utils';
 
 const USERS_STORAGE_KEY = 'compras_app_users_v2';
+const USERS_CLEARED_KEY = 'compras_app_users_cleared_v1';
 const REQUESTS_STORAGE_KEY = 'compras_app_requests_v3';
 const REQUESTS_CLEARED_KEY = 'compras_app_requests_cleared_v1';
 const CURRENT_USER_KEY = 'compras_app_current_user_v2';
 const VERSIONS_STORAGE_KEY = 'compras_app_versions_v2';
+
+// Rastreia exclusões de usuários em andamento para evitar que o polling de sincronização restaure antes do DELETE concluir
+const pendingDeletedUserIds = new Set<string>();
 
 // Limpeza de caches legados com dados de simulação
 if (typeof window !== 'undefined') {
@@ -136,13 +140,21 @@ export function canSendDirectToPurchasing(user?: User | null): boolean {
 
 export const storage = {
   getUsers(): User[] {
+    const wasCleared = (() => {
+      try {
+        return localStorage.getItem(USERS_CLEARED_KEY) === '1';
+      } catch {
+        return false;
+      }
+    })();
+
     try {
       const stored = localStorage.getItem(USERS_STORAGE_KEY);
       if (stored) {
         const users: User[] = JSON.parse(stored);
         
-        // Em ambiente local, se só houver o usuário master ou lista vazia, preenche com usuários de demonstração
-        if (isLocalEnvironment() && users.length <= 1) {
+        // Em ambiente local, se só houver o usuário master ou lista vazia e não tiver sido limpo manualmente, preenche com usuários de demonstração
+        if (isLocalEnvironment() && users.length <= 1 && !wasCleared) {
           const demoUsers = DEMO_USERS.map(u => ({
             ...u,
             password: u.password || '123456',
@@ -181,7 +193,7 @@ export const storage = {
     } catch (e) {
       console.error('Failed to load users from localStorage', e);
     }
-    const sourceUsers = isLocalEnvironment() ? DEMO_USERS : INITIAL_USERS;
+    const sourceUsers = isLocalEnvironment() && !wasCleared ? DEMO_USERS : INITIAL_USERS;
     const defaultUsers = sourceUsers.map(u => ({ 
       ...u, 
       password: u.password || '123456',
@@ -949,12 +961,25 @@ export const storage = {
     return true;
   },
 
-  deleteUser(userId: string): boolean {
+  async deleteUser(userId: string): Promise<boolean> {
     const allUsers = this.getUsers();
+    const targetUser = allUsers.find(u => u.id === userId);
     const updated = allUsers.filter(u => u.id !== userId);
     if (updated.length === allUsers.length) return false;
 
+    pendingDeletedUserIds.add(userId);
+    try {
+      localStorage.setItem(USERS_CLEARED_KEY, '1');
+    } catch {}
     this.saveUsers(updated);
+
+    try {
+      await api.deleteUser(userId, targetUser?.email);
+    } catch {
+      // Mantém a exclusão local mesmo em modo offline
+    } finally {
+      pendingDeletedUserIds.delete(userId);
+    }
     return true;
   },
 
@@ -1821,6 +1846,7 @@ export const storage = {
     const targetRequests = isLocal ? DEMO_REQUESTS : INITIAL_REQUESTS;
     try {
       localStorage.removeItem(REQUESTS_CLEARED_KEY);
+      localStorage.removeItem(USERS_CLEARED_KEY);
     } catch {}
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(targetUsers));
     localStorage.setItem(REQUESTS_STORAGE_KEY, JSON.stringify(targetRequests));
@@ -1854,8 +1880,22 @@ export const storage = {
         }
       }
       if (remoteUsers && Array.isArray(remoteUsers) && remoteUsers.length > 0) {
-        this.saveUsers(remoteUsers);
-        hasChanges = true;
+        const filteredRemoteUsers = remoteUsers.filter(u => u && !pendingDeletedUserIds.has(u.id));
+        if (filteredRemoteUsers.length <= 1) {
+          try {
+            localStorage.setItem(USERS_CLEARED_KEY, '1');
+          } catch {}
+        }
+        const normalizedRemote = filteredRemoteUsers.map(u => ({
+          ...u,
+          allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role),
+        }));
+        const currentUsersRaw = localStorage.getItem(USERS_STORAGE_KEY);
+        const nextUsersRaw = JSON.stringify(normalizedRemote);
+        if (currentUsersRaw !== nextUsersRaw) {
+          this.saveUsers(normalizedRemote);
+          hasChanges = true;
+        }
       }
       if (remoteVersions && Array.isArray(remoteVersions) && remoteVersions.length > 0) {
         localStorage.setItem(VERSIONS_STORAGE_KEY, JSON.stringify(remoteVersions));

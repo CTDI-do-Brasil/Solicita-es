@@ -198,7 +198,11 @@ router.put('/:id', async (req: Request, res: Response) => {
 router.delete('/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    await pool.query('DELETE FROM users WHERE id = $1', [id]);
+    const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase() : '';
+    const result = await pool.query('DELETE FROM users WHERE id = $1', [id]);
+    if ((result.rowCount ?? 0) === 0 && email) {
+      await pool.query('DELETE FROM users WHERE LOWER(email) = $1', [email]);
+    }
     res.json({ success: true, message: 'Usuário removido' });
   } catch (error: any) {
     console.error('Erro ao remover usuário:', error);

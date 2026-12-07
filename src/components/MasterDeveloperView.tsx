@@ -281,13 +281,13 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   };
 
   // Delete User
-  const handleDeleteUser = (user: User) => {
+  const handleDeleteUser = async (user: User) => {
     if (user.id === currentUser.id) {
       alert('Você não pode excluir seu próprio usuário Master enquanto estiver logado nele.');
       return;
     }
     if (confirm(`Tem certeza que deseja excluir o usuário "${user.name}" (${user.sector})?`)) {
-      storage.deleteUser(user.id);
+      await storage.deleteUser(user.id);
     }
   };
 
