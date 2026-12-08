@@ -424,7 +424,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
               Esteira de Aprovadores • {currentUser.name}
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Avalie e aprove solicitações em cotação após envio por Compras, ou abra novas solicitações corporativas com envio direto.
+              Avalie e aprove solicitações em cotação após envio por Compras, ou abra novas solicitações corporativas.
             </p>
           </div>
 
