@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { User, SectorType, ALL_SECTORS, ApproverName, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
-import { getSectorColor, isLocalEnvironment, getApproverFromUser } from '../utils';
+import { getSectorColor, isLocalEnvironment, getApproverFromUser, isUserApprover } from '../utils';
 import {
   LogOut,
   ShieldCheck,
@@ -119,6 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     pendingByApprover.Fernando + pendingByApprover.Eduardo + pendingByApprover.Luiz;
 
   const detectedCurrentApprover = useMemo(() => getApproverFromUser(currentUser), [currentUser]);
+  const canAccessApproversArea = isUserApprover(currentUser);
 
   // Pendências gerenciais no setor próprio do usuário logado (ex.: Meu Setor (Produção))
   const pendingOwnSectorApprovals = useMemo(() => {
@@ -356,8 +357,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           )}
 
-          {/* Non-Master Navigation: Setor / Compras / Aprovadores */}
-          {!isMaster && onSelectAppArea && (
+          {/* Non-Master Navigation: somente para quem possui permissão de Aprovador (Aprovador ou Gestor + Aprovador) */}
+          {!isMaster && canAccessApproversArea && onSelectAppArea && (
             <div className="hidden sm:flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs shrink-0 gap-1">
               <button
                 id="navbar-area-setor-btn"
@@ -1143,8 +1144,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         )}
 
-        {/* Barra Compacta Responsiva para Usuários Comuns (telas < sm) */}
-        {!isMaster && onSelectAppArea && (
+        {/* Barra Compacta Responsiva para Aprovadores (telas < sm) */}
+        {!isMaster && canAccessApproversArea && onSelectAppArea && (
           <div className="sm:hidden pb-2.5 flex items-center gap-1.5 text-xs">
             <button
               onClick={() =>

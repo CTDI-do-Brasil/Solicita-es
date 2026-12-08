@@ -21,7 +21,7 @@ import { OrderDetailsModal } from './components/OrderDetailsModal';
 import { ApproversView } from './components/ApproversView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { sendDesktopNotification, playNotificationSound, pushSystemNotification } from './components/NotificationCenter';
-import { getRequestPurchaseReleaseInfo, getApproverFromUser, getSectorColor } from './utils';
+import { getRequestPurchaseReleaseInfo, getApproverFromUser, getSectorColor, isUserApprover } from './utils';
 import {
   ShieldAlert,
   ArrowLeft,
@@ -1009,62 +1009,64 @@ export default function App() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* Alternador de Área do Usuário Real (igual ao Navbar de usuários comuns) */}
-                    <div className="inline-flex items-center p-1 bg-slate-950/60 rounded-xl border border-white/15 text-xs gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setImpersonatedAppArea('principal')}
-                        className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
-                          impersonatedAppArea === 'principal'
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : impersonatedPendingSectorCount > 0
-                              ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50 hover:bg-amber-400/30'
-                              : 'text-slate-300 hover:bg-white/10'
-                        }`}
-                      >
-                        <span>
-                          {effectiveUser.role === 'compras' || effectiveUser.sector === 'Compras'
-                            ? 'Central Compras'
-                            : `Meu Setor (${effectiveUser.sector})`}
-                        </span>
-                        {impersonatedPendingSectorCount > 0 && (
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none flex items-center gap-1 ${
-                              impersonatedAppArea === 'principal'
-                                ? 'bg-amber-400 text-slate-950'
-                                : 'bg-amber-500 text-slate-950 animate-pulse'
-                            }`}
-                          >
-                            {impersonatedPendingSectorCount} pend.
+                    {/* Alternador de Área do Usuário Real: visível apenas para quem possui permissão de Aprovador (Aprovador ou + Aprovador) */}
+                    {isUserApprover(effectiveUser) && (
+                      <div className="inline-flex items-center p-1 bg-slate-950/60 rounded-xl border border-white/15 text-xs gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setImpersonatedAppArea('principal')}
+                          className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                            impersonatedAppArea === 'principal'
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : impersonatedPendingSectorCount > 0
+                                ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50 hover:bg-amber-400/30'
+                                : 'text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          <span>
+                            {effectiveUser.role === 'compras' || effectiveUser.sector === 'Compras'
+                              ? 'Central Compras'
+                              : `Meu Setor (${effectiveUser.sector})`}
                           </span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setImpersonatedAppArea('aprovadores')}
-                        className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
-                          impersonatedAppArea === 'aprovadores'
-                            ? 'bg-purple-700 text-white shadow-xs'
-                            : impersonatedPendingApproverCount > 0
-                              ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50 hover:bg-amber-400/30'
-                              : 'text-slate-300 hover:bg-white/10'
-                        }`}
-                      >
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Área Aprovadores</span>
-                        {impersonatedPendingApproverCount > 0 && (
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none flex items-center gap-1 ${
-                              impersonatedAppArea === 'aprovadores'
-                                ? 'bg-amber-400 text-slate-950'
-                                : 'bg-rose-600 text-white animate-pulse'
-                            }`}
-                          >
-                            {impersonatedPendingApproverCount} pend.
-                          </span>
-                        )}
-                      </button>
-                    </div>
+                          {impersonatedPendingSectorCount > 0 && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none flex items-center gap-1 ${
+                                impersonatedAppArea === 'principal'
+                                  ? 'bg-amber-400 text-slate-950'
+                                  : 'bg-amber-500 text-slate-950 animate-pulse'
+                              }`}
+                            >
+                              {impersonatedPendingSectorCount} pend.
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImpersonatedAppArea('aprovadores')}
+                          className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                            impersonatedAppArea === 'aprovadores'
+                              ? 'bg-purple-700 text-white shadow-xs'
+                              : impersonatedPendingApproverCount > 0
+                                ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50 hover:bg-amber-400/30'
+                                : 'text-slate-300 hover:bg-white/10'
+                          }`}
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Área Aprovadores</span>
+                          {impersonatedPendingApproverCount > 0 && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none flex items-center gap-1 ${
+                                impersonatedAppArea === 'aprovadores'
+                                  ? 'bg-amber-400 text-slate-950'
+                                  : 'bg-rose-600 text-white animate-pulse'
+                              }`}
+                            >
+                              {impersonatedPendingApproverCount} pend.
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    )}
 
                     {totalRequestsCount > 0 && (
                       <button
@@ -1088,7 +1090,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {impersonatedAppArea === 'aprovadores' ? (
+                {isUserApprover(effectiveUser) && impersonatedAppArea === 'aprovadores' ? (
                   <ApproversView
                     key={`imp-approver-${effectiveUser.id}`}
                     currentUser={effectiveUser}
@@ -1119,7 +1121,7 @@ export default function App() {
               </div>
             )}
           </div>
-        ) : activeAppArea === 'aprovadores' ? (
+        ) : isUserApprover(currentUser) && activeAppArea === 'aprovadores' ? (
           /* Specialized Approvers Area View (Fernando -> Eduardo -> Luiz) */
           <ApproversView
             currentUser={currentUser}
