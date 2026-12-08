@@ -65,7 +65,12 @@ export default function App() {
   });
 
   const [masterViewMode, setMasterViewMode] = useState<MasterViewMode>('console');
-  const [activeAppArea, setActiveAppArea] = useState<'setor' | 'compras' | 'aprovadores'>('setor');
+  const [activeAppArea, setActiveAppArea] = useState<'setor' | 'compras' | 'aprovadores'>(() => {
+    const u = storage.getCurrentUser();
+    if (u?.role === 'aprovador') return 'aprovadores';
+    if (u?.role === 'compras' || u?.sector === 'Compras') return 'compras';
+    return 'setor';
+  });
 
   // Master / DEV simulation states
   const [simulatedSector, setSimulatedSector] = useState<SectorType>('Produção');
@@ -163,6 +168,21 @@ export default function App() {
               pushSystemNotification({ title, message: body, type: 'purchasing', requestCode: req.code });
               playNotificationSound();
             }
+          }
+
+          // 2B. Chegou na vez do aprovador executivo logado (Fernando / Eduardo / Luiz)
+          const myApproverRole = getApproverFromUser(currentUser);
+          if (
+            myApproverRole &&
+            req.purchaseStatus === 'em_aprovacao' &&
+            req.approvals?.currentApprover === myApproverRole &&
+            prev.approvals?.currentApprover !== myApproverRole
+          ) {
+            sendDesktopNotification(`🛡️ Aprovação Pendente (${myApproverRole}): ${req.code}`, {
+              body: `${req.title} (${req.sector}) aguarda sua aprovação na Área Aprovadores.`,
+              tag: `appr-turn-${req.id}-${myApproverRole}`,
+            });
+            playNotificationSound();
           }
 
           // 3. 100% Aprovado pela Diretoria -> Avisar Solicitante, Compras e Master
@@ -398,6 +418,32 @@ export default function App() {
     return all.filter(r => r.sector === simulatedSector && r.managerApprovalStatus === 'pendente');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [simulatedSector, requestsVersion]);
+
+  const impersonatedPendingSectorCount = useMemo(() => {
+    if (!effectiveUser) return 0;
+    const isSectorApprover =
+      effectiveUser.role === 'gestor' ||
+      effectiveUser.role === 'aprovador' ||
+      Boolean(effectiveUser.isApprover);
+    if (!isSectorApprover) return 0;
+    const all = storage.getAllRequests();
+    return all.filter(r => r.sector === effectiveUser.sector && r.managerApprovalStatus === 'pendente').length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveUser, requestsVersion]);
+
+  const impersonatedApproverName = useMemo(() => {
+    if (!effectiveUser) return null;
+    return getApproverFromUser(effectiveUser);
+  }, [effectiveUser]);
+
+  const impersonatedPendingApproverCount = useMemo(() => {
+    if (!impersonatedApproverName) return 0;
+    const all = storage.getAllRequests();
+    return all.filter(
+      r => r.purchaseStatus === 'em_aprovacao' && r.approvals?.currentApprover === impersonatedApproverName
+    ).length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [impersonatedApproverName, requestsVersion]);
 
   const handleClearAllRequests = async () => {
     if (totalRequestsCount === 0) return;
@@ -964,35 +1010,61 @@ export default function App() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Alternador de Área do Usuário Real (igual ao Navbar de usuários comuns) */}
-                    {effectiveUser.role !== 'aprovador' && (
-                      <div className="inline-flex items-center p-1 bg-slate-950/60 rounded-xl border border-white/15 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => setImpersonatedAppArea('principal')}
-                          className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer ${
-                            impersonatedAppArea === 'principal'
-                              ? 'bg-indigo-600 text-white shadow-xs'
+                    <div className="inline-flex items-center p-1 bg-slate-950/60 rounded-xl border border-white/15 text-xs gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setImpersonatedAppArea('principal')}
+                        className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                          impersonatedAppArea === 'principal'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : impersonatedPendingSectorCount > 0
+                              ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50 hover:bg-amber-400/30'
                               : 'text-slate-300 hover:bg-white/10'
-                          }`}
-                        >
+                        }`}
+                      >
+                        <span>
                           {effectiveUser.role === 'compras' || effectiveUser.sector === 'Compras'
                             ? 'Central Compras'
                             : `Meu Setor (${effectiveUser.sector})`}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setImpersonatedAppArea('aprovadores')}
-                          className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1 ${
-                            impersonatedAppArea === 'aprovadores'
-                              ? 'bg-purple-700 text-white shadow-xs'
+                        </span>
+                        {impersonatedPendingSectorCount > 0 && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none flex items-center gap-1 ${
+                              impersonatedAppArea === 'principal'
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-amber-500 text-slate-950 animate-pulse'
+                            }`}
+                          >
+                            {impersonatedPendingSectorCount} pend.
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setImpersonatedAppArea('aprovadores')}
+                        className={`px-3 py-1.5 rounded-lg font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                          impersonatedAppArea === 'aprovadores'
+                            ? 'bg-purple-700 text-white shadow-xs'
+                            : impersonatedPendingApproverCount > 0
+                              ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50 hover:bg-amber-400/30'
                               : 'text-slate-300 hover:bg-white/10'
-                          }`}
-                        >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>Área Aprovadores</span>
-                        </button>
-                      </div>
-                    )}
+                        }`}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Área Aprovadores</span>
+                        {impersonatedPendingApproverCount > 0 && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none flex items-center gap-1 ${
+                              impersonatedAppArea === 'aprovadores'
+                                ? 'bg-amber-400 text-slate-950'
+                                : 'bg-rose-600 text-white animate-pulse'
+                            }`}
+                          >
+                            {impersonatedPendingApproverCount} pend.
+                          </span>
+                        )}
+                      </button>
+                    </div>
 
                     {totalRequestsCount > 0 && (
                       <button
@@ -1016,7 +1088,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {effectiveUser.role === 'aprovador' || impersonatedAppArea === 'aprovadores' ? (
+                {impersonatedAppArea === 'aprovadores' ? (
                   <ApproversView
                     key={`imp-approver-${effectiveUser.id}`}
                     currentUser={effectiveUser}
@@ -1047,7 +1119,7 @@ export default function App() {
               </div>
             )}
           </div>
-        ) : currentUser.role === 'aprovador' || activeAppArea === 'aprovadores' ? (
+        ) : activeAppArea === 'aprovadores' ? (
           /* Specialized Approvers Area View (Fernando -> Eduardo -> Luiz) */
           <ApproversView
             currentUser={currentUser}

@@ -78,7 +78,10 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   const delayInfo = getRequestDelayInfo(request);
   const releaseInfo = getRequestPurchaseReleaseInfo(request);
 
-  const isManagerOfSector = currentUser.role === 'master' || (currentUser.role === 'gestor' && currentUser.sector === request.sector);
+  const isManagerOfSector =
+    currentUser.role === 'master' ||
+    ((currentUser.role === 'gestor' || currentUser.role === 'aprovador') &&
+      currentUser.sector === request.sector);
   const isPurchasingUser =
     currentUser.role === 'compras' ||
     (currentUser.role === 'gestor' && currentUser.sector === 'Compras') ||

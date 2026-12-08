@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { User, SectorType, ALL_SECTORS, ApproverName, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
-import { getSectorColor, isLocalEnvironment } from '../utils';
+import { getSectorColor, isLocalEnvironment, getApproverFromUser } from '../utils';
 import {
   LogOut,
   ShieldCheck,
@@ -100,6 +100,41 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [allRequests]);
 
   const pendingCountInSimulatedSector = pendingBySector[simulatedSector] || 0;
+
+  // Pendências na alçada executiva de aprovadores (Fernando -> Eduardo -> Luiz)
+  const pendingByApprover = useMemo(() => {
+    const map: Record<ApproverName, number> = { Fernando: 0, Eduardo: 0, Luiz: 0 };
+    for (const r of allRequests) {
+      if (r.purchaseStatus === 'em_aprovacao' && r.approvals) {
+        const cur = r.approvals.currentApprover;
+        if (cur === 'Fernando' || cur === 'Eduardo' || cur === 'Luiz') {
+          map[cur] += 1;
+        }
+      }
+    }
+    return map;
+  }, [allRequests]);
+
+  const totalExecutiveApprovals =
+    pendingByApprover.Fernando + pendingByApprover.Eduardo + pendingByApprover.Luiz;
+
+  const detectedCurrentApprover = useMemo(() => getApproverFromUser(currentUser), [currentUser]);
+
+  // Pendências gerenciais no setor próprio do usuário logado (ex.: Meu Setor (Produção))
+  const pendingOwnSectorApprovals = useMemo(() => {
+    const isSectorApprover =
+      currentUser.role === 'gestor' ||
+      currentUser.role === 'aprovador' ||
+      Boolean(currentUser.isApprover);
+    if (!isSectorApprover) return 0;
+    return pendingBySector[currentUser.sector] || 0;
+  }, [currentUser, pendingBySector]);
+
+  // Pendências na Área Aprovadores especificamente na vez do aprovador logado (Fernando / Eduardo / Luiz)
+  const pendingApproverTurnCount = useMemo(() => {
+    if (!detectedCurrentApprover) return 0;
+    return pendingByApprover[detectedCurrentApprover] || 0;
+  }, [detectedCurrentApprover, pendingByApprover]);
 
   const displaySector: SectorType =
     isMaster && masterViewMode === 'setor'
@@ -201,14 +236,45 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="flex items-center">
                 <button
                   onClick={() => onSelectMasterViewMode('aprovadores')}
-                  className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                     masterViewMode === 'aprovadores'
                       ? 'bg-purple-800 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      : totalExecutiveApprovals > 0
+                        ? 'bg-amber-50 text-amber-950 border border-amber-300 hover:bg-amber-100'
+                        : 'text-slate-600 hover:text-slate-900'
                   }`}
+                  title={
+                    totalExecutiveApprovals > 0
+                      ? `${totalExecutiveApprovals} aprovação(ões) pendente(s) na esteira executiva`
+                      : 'Área de Aprovadores'
+                  }
                 >
-                  <ShieldCheck className="w-3.5 h-3.5 text-purple-300" />
+                  <ShieldCheck
+                    className={`w-3.5 h-3.5 ${
+                      masterViewMode === 'aprovadores'
+                        ? 'text-purple-300'
+                        : totalExecutiveApprovals > 0
+                          ? 'text-amber-600'
+                          : 'text-purple-400'
+                    }`}
+                  />
                   <span>Aprovadores</span>
+                  {totalExecutiveApprovals > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none flex items-center gap-1 ${
+                        masterViewMode === 'aprovadores'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-rose-600 text-white animate-pulse'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          masterViewMode === 'aprovadores' ? 'bg-slate-950 animate-ping' : 'bg-white animate-ping'
+                        }`}
+                      />
+                      {totalExecutiveApprovals}
+                    </span>
+                  )}
                 </button>
                 {masterViewMode === 'aprovadores' && onSelectSimulatedApprover && (
                   <select
@@ -217,10 +283,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="ml-1 bg-white text-purple-950 font-bold border border-purple-300 rounded px-1.5 py-1 text-[11px] outline-hidden cursor-pointer"
                     title="Aprovador simulado na Esteira Executiva"
                   >
-                    <option value="todos">Visão Geral</option>
+                    <option value="todos">
+                      Visão Geral{totalExecutiveApprovals > 0 ? ` (${totalExecutiveApprovals} pend.)` : ''}
+                    </option>
                     {APPROVAL_CHAIN.map((ap, idx) => (
                       <option key={ap} value={ap}>
                         {idx + 1}º {ap}
+                        {pendingByApprover[ap] > 0 ? ` (${pendingByApprover[ap]} pend.)` : ''}
                       </option>
                     ))}
                   </select>
@@ -289,36 +358,92 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Non-Master Navigation: Setor / Compras / Aprovadores */}
           {!isMaster && onSelectAppArea && (
-            <div className="hidden sm:flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs shrink-0">
+            <div className="hidden sm:flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs shrink-0 gap-1">
               <button
+                id="navbar-area-setor-btn"
                 onClick={() =>
                   onSelectAppArea(
                     currentUser.role === 'compras' || currentUser.sector === 'Compras' ? 'compras' : 'setor'
                   )
                 }
-                className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
                   activeAppArea !== 'aprovadores'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                    : pendingOwnSectorApprovals > 0
+                      ? 'bg-amber-50 border-amber-300 text-amber-950 hover:bg-amber-100 shadow-2xs'
+                      : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`}
+                title={
+                  pendingOwnSectorApprovals > 0
+                    ? `${pendingOwnSectorApprovals} aprovação(ões) pendente(s) no setor ${currentUser.sector}`
+                    : undefined
+                }
               >
                 <span>
                   {currentUser.role === 'compras' || currentUser.sector === 'Compras'
                     ? 'Central Compras'
                     : `Meu Setor (${currentUser.sector})`}
                 </span>
+                {pendingOwnSectorApprovals > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none flex items-center gap-1 shadow-2xs ${
+                      activeAppArea !== 'aprovadores'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-amber-500 text-white animate-pulse'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        activeAppArea !== 'aprovadores' ? 'bg-slate-950 animate-ping' : 'bg-white animate-ping'
+                      }`}
+                    />
+                    {pendingOwnSectorApprovals} pend.
+                  </span>
+                )}
               </button>
 
               <button
+                id="navbar-area-aprovadores-btn"
                 onClick={() => onSelectAppArea('aprovadores')}
-                className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap border ${
                   activeAppArea === 'aprovadores'
-                    ? 'bg-purple-800 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-purple-800 border-purple-800 text-white shadow-xs'
+                    : pendingApproverTurnCount > 0
+                      ? 'bg-amber-50 border-amber-300 text-amber-950 hover:bg-amber-100 shadow-2xs'
+                      : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`}
+                title={
+                  pendingApproverTurnCount > 0
+                    ? `${pendingApproverTurnCount} aprovação(ões) pendente(s) na sua vez (${detectedCurrentApprover})`
+                    : 'Acessar Área Aprovadores'
+                }
               >
-                <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
+                <ShieldCheck
+                  className={`w-3.5 h-3.5 ${
+                    activeAppArea === 'aprovadores'
+                      ? 'text-purple-200'
+                      : pendingApproverTurnCount > 0
+                        ? 'text-amber-600'
+                        : 'text-purple-400'
+                  }`}
+                />
                 <span>Área Aprovadores</span>
+                {pendingApproverTurnCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none flex items-center gap-1 shadow-2xs ${
+                      activeAppArea === 'aprovadores'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-rose-600 text-white animate-pulse'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        activeAppArea === 'aprovadores' ? 'bg-slate-950 animate-ping' : 'bg-white animate-ping'
+                      }`}
+                    />
+                    {pendingApproverTurnCount} pend.
+                  </span>
+                )}
               </button>
             </div>
           )}
@@ -969,11 +1094,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
             <button
               onClick={() => onSelectMasterViewMode('aprovadores')}
-              className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
-                masterViewMode === 'aprovadores' ? 'bg-purple-800 text-white' : 'bg-slate-100 text-slate-700'
+              className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer inline-flex items-center gap-1 ${
+                masterViewMode === 'aprovadores'
+                  ? 'bg-purple-800 text-white'
+                  : totalExecutiveApprovals > 0
+                    ? 'bg-amber-50 border border-amber-300 text-amber-950'
+                    : 'bg-slate-100 text-slate-700'
               }`}
             >
-              Aprovadores
+              <span>Aprovadores</span>
+              {totalExecutiveApprovals > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-black animate-pulse">
+                  {totalExecutiveApprovals}
+                </span>
+              )}
             </button>
             <button
               onClick={() => onSelectMasterViewMode('setor')}
@@ -1006,6 +1140,68 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </>
             )}
+          </div>
+        )}
+
+        {/* Barra Compacta Responsiva para Usuários Comuns (telas < sm) */}
+        {!isMaster && onSelectAppArea && (
+          <div className="sm:hidden pb-2.5 flex items-center gap-1.5 text-xs">
+            <button
+              onClick={() =>
+                onSelectAppArea(
+                  currentUser.role === 'compras' || currentUser.sector === 'Compras' ? 'compras' : 'setor'
+                )
+              }
+              className={`flex-1 px-2.5 py-1.5 rounded-lg font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                activeAppArea !== 'aprovadores'
+                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                  : pendingOwnSectorApprovals > 0
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-slate-100 border-slate-200 text-slate-700'
+              }`}
+            >
+              <span className="truncate">
+                {currentUser.role === 'compras' || currentUser.sector === 'Compras'
+                  ? 'Compras'
+                  : `Setor (${currentUser.sector})`}
+              </span>
+              {pendingOwnSectorApprovals > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                    activeAppArea !== 'aprovadores'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-amber-500 text-white animate-pulse'
+                  }`}
+                >
+                  {pendingOwnSectorApprovals}
+                </span>
+              )}
+            </button>
+
+            <button
+              onClick={() => onSelectAppArea('aprovadores')}
+              className={`flex-1 px-2.5 py-1.5 rounded-lg font-bold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                activeAppArea === 'aprovadores'
+                  ? 'bg-purple-800 border-purple-800 text-white shadow-xs'
+                  : pendingApproverTurnCount > 0
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-slate-100 border-slate-200 text-slate-700'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Aprovadores</span>
+              {pendingApproverTurnCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                    activeAppArea === 'aprovadores'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-rose-600 text-white animate-pulse'
+                  }`}
+                >
+                  {pendingApproverTurnCount}
+                </span>
+              )}
+            </button>
           </div>
         )}
       </div>

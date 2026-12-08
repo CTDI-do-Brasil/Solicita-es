@@ -68,7 +68,8 @@ export const SectorView: React.FC<SectorViewProps> = ({
 
   // STRICT ISOLATION: Get only requests belonging to this user's sector
   const sectorRequests = useMemo(() => {
-    return storage.getRequestsForUser(currentUser);
+    const list = storage.getRequestsForUser(currentUser);
+    return list.filter(r => r.sector === currentUser.sector);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser, requestsVersion, localVersion]);
 
@@ -78,7 +79,10 @@ export const SectorView: React.FC<SectorViewProps> = ({
   }, [currentUser.sector, requestsVersion]);
 
   const sectorColor = getSectorColor(currentUser.sector);
-  const isManager = currentUser.role === 'gestor' || currentUser.role === 'master';
+  const isManager =
+    currentUser.role === 'gestor' ||
+    currentUser.role === 'master' ||
+    currentUser.role === 'aprovador';
 
   useEffect(() => {
     if (!isManager && (activeTab === 'dashboard' || activeTab === 'versoes')) {
