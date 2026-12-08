@@ -829,7 +829,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
 
             {/* Central de Notificações (Sininho + Web Push) */}
-            <NotificationCenter />
+            <NotificationCenter isDevMode={isMaster} />
 
             {/* Current User Profile Menu & Actions */}
             <div className="relative flex items-center gap-2 pl-2 sm:pl-3 sm:border-l border-slate-200">

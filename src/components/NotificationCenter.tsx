@@ -119,56 +119,95 @@ export async function sendDesktopNotification(
   return { ok: triggered, error: triggered ? undefined : 'Não foi possível exibir a notificação nativa.' };
 }
 
-export const NotificationCenter: React.FC = () => {
+const DEV_DEMO_NOTIFICATIONS: SystemNotification[] = [
+  {
+    id: 'notif-1',
+    title: 'Nova Solicitação Criada',
+    message: 'Roberto Albuquerque (TI) enviou a solicitação S00012: Servidor Dell PowerEdge R660xs.',
+    time: 'Há 5 min',
+    timestamp: Date.now() - 5 * 60 * 1000,
+    read: false,
+    type: 'request',
+    requestCode: 'S00012',
+  },
+  {
+    id: 'notif-2',
+    title: 'Aprovado pelo Gestor da Área',
+    message: 'Marcelo Santos (TI) aprovou com prioridade alta a solicitação S00012. Aguardando cotação de compras.',
+    time: 'Há 25 min',
+    timestamp: Date.now() - 25 * 60 * 1000,
+    read: false,
+    type: 'approval',
+    requestCode: 'S00012',
+  },
+  {
+    id: 'notif-3',
+    title: 'Proposta Comercial Submetida',
+    message: 'Compras formalizou cotação homologada com a Dell no valor de R$ 48.750,00.',
+    time: 'Há 1 hora',
+    timestamp: Date.now() - 60 * 60 * 1000,
+    read: true,
+    type: 'purchasing',
+    requestCode: 'S00012',
+  },
+  {
+    id: 'notif-4',
+    title: 'Pedido 100% Aprovado pela Diretoria',
+    message: 'A alçada executiva (Fernando -> Eduardo -> Luiz) aprovou o pedido S00010. Liberado para compra.',
+    time: 'Há 3 horas',
+    timestamp: Date.now() - 3 * 60 * 60 * 1000,
+    read: true,
+    type: 'approval',
+    requestCode: 'S00010',
+  },
+];
+
+export function pushSystemNotification(notif: Omit<SystemNotification, 'id' | 'timestamp' | 'time' | 'read'>) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('nexus-add-notification', { detail: notif }));
+}
+
+interface NotificationCenterProps {
+  isDevMode?: boolean;
+}
+
+export const NotificationCenter: React.FC<NotificationCenterProps> = ({ isDevMode = false }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission>(
     typeof Notification !== 'undefined' ? Notification.permission : 'default'
   );
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Lista inicial de notificações de exemplo
-  const [notifications, setNotifications] = useState<SystemNotification[]>([
-    {
-      id: 'notif-1',
-      title: 'Nova Solicitação Criada',
-      message: 'Roberto Albuquerque (TI) enviou a solicitação S00012: Servidor Dell PowerEdge R660xs.',
-      time: 'Há 5 min',
-      timestamp: Date.now() - 5 * 60 * 1000,
-      read: false,
-      type: 'request',
-      requestCode: 'S00012',
-    },
-    {
-      id: 'notif-2',
-      title: 'Aprovado pelo Gestor da Área',
-      message: 'Marcelo Santos (TI) aprovou com prioridade alta a solicitação S00012. Aguardando cotação de compras.',
-      time: 'Há 25 min',
-      timestamp: Date.now() - 25 * 60 * 1000,
-      read: false,
-      type: 'approval',
-      requestCode: 'S00012',
-    },
-    {
-      id: 'notif-3',
-      title: 'Proposta Comercial Submetida',
-      message: 'Compras formalizou cotação homologada com a Dell no valor de R$ 48.750,00.',
-      time: 'Há 1 hora',
-      timestamp: Date.now() - 60 * 60 * 1000,
-      read: true,
-      type: 'purchasing',
-      requestCode: 'S00012',
-    },
-    {
-      id: 'notif-4',
-      title: 'Pedido 100% Aprovado pela Diretoria',
-      message: 'A alçada executiva (Fernando -> Eduardo -> Luiz) aprovou o pedido S00010. Liberado para compra.',
-      time: 'Há 3 horas',
-      timestamp: Date.now() - 3 * 60 * 60 * 1000,
-      read: true,
-      type: 'approval',
-      requestCode: 'S00010',
-    },
-  ]);
+  // Notificações fictícias de demonstração existem apenas para o usuário DEV (master)
+  const [notifications, setNotifications] = useState<SystemNotification[]>(() =>
+    isDevMode ? DEV_DEMO_NOTIFICATIONS : []
+  );
+
+  useEffect(() => {
+    setNotifications(prev => {
+      if (isDevMode) {
+        return prev.length > 0 ? prev : DEV_DEMO_NOTIFICATIONS;
+      }
+      return prev.filter(n => !DEV_DEMO_NOTIFICATIONS.some(d => d.id === n.id));
+    });
+  }, [isDevMode]);
+
+  useEffect(() => {
+    const handleNewNotification = (e: Event) => {
+      const detail = (e as CustomEvent).detail as Omit<SystemNotification, 'id' | 'timestamp' | 'time' | 'read'>;
+      if (!detail?.title) return;
+      const item: SystemNotification = {
+        ...detail,
+        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        time: 'Agora mesmo',
+        timestamp: Date.now(),
+        read: false,
+      };
+      setNotifications(prev => [item, ...prev].slice(0, 30));
+    };
+    window.addEventListener('nexus-add-notification', handleNewNotification);
+    return () => window.removeEventListener('nexus-add-notification', handleNewNotification);
+  }, []);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
@@ -213,7 +252,15 @@ export const NotificationCenter: React.FC = () => {
     setPermission(result);
 
     if (result === 'granted') {
-      triggerTestNotification('request');
+      if (isDevMode) {
+        triggerTestNotification('request');
+      } else {
+        playNotificationSound();
+        sendDesktopNotification('🔔 Notificações Nexus Ativadas', {
+          body: 'Você receberá alertas em tempo real sobre suas solicitações e aprovações.',
+          tag: `nexus-enabled-${Date.now()}`,
+        });
+      }
     }
   };
 
@@ -385,24 +432,26 @@ export const NotificationCenter: React.FC = () => {
                 )}
               </div>
 
-              {/* Barra de Ações de Teste */}
-              <div className="mt-2.5 pt-2 border-t border-indigo-100/80 flex items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-900 shrink-0">
-                  Testar:
-                </span>
-                <button
-                  onClick={() => triggerTestNotification('request')}
-                  className="flex-1 px-2 py-1 bg-white hover:bg-indigo-100/80 border border-indigo-200 rounded text-[11px] font-semibold text-indigo-950 transition-colors cursor-pointer text-center"
-                >
-                  ⚡ Nova Solicitação
-                </button>
-                <button
-                  onClick={() => triggerTestNotification('approval')}
-                  className="flex-1 px-2 py-1 bg-white hover:bg-emerald-100/80 border border-emerald-200 rounded text-[11px] font-semibold text-emerald-950 transition-colors cursor-pointer text-center"
-                >
-                  ✅ Aprovação 100%
-                </button>
-              </div>
+              {/* Barra de Ações de Teste (exclusiva para o usuário DEV / Master) */}
+              {isDevMode && (
+                <div className="mt-2.5 pt-2 border-t border-indigo-100/80 flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-900 shrink-0">
+                    Testar (DEV):
+                  </span>
+                  <button
+                    onClick={() => triggerTestNotification('request')}
+                    className="flex-1 px-2 py-1 bg-white hover:bg-indigo-100/80 border border-indigo-200 rounded text-[11px] font-semibold text-indigo-950 transition-colors cursor-pointer text-center"
+                  >
+                    ⚡ Nova Solicitação
+                  </button>
+                  <button
+                    onClick={() => triggerTestNotification('approval')}
+                    className="flex-1 px-2 py-1 bg-white hover:bg-emerald-100/80 border border-emerald-200 rounded text-[11px] font-semibold text-emerald-950 transition-colors cursor-pointer text-center"
+                  >
+                    ✅ Aprovação 100%
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Lista das Notificações */}

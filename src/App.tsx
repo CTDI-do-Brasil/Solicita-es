@@ -20,7 +20,7 @@ import { PurchasingActionModal } from './components/PurchasingActionModal';
 import { OrderDetailsModal } from './components/OrderDetailsModal';
 import { ApproversView } from './components/ApproversView';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { sendDesktopNotification, playNotificationSound } from './components/NotificationCenter';
+import { sendDesktopNotification, playNotificationSound, pushSystemNotification } from './components/NotificationCenter';
 import { getRequestPurchaseReleaseInfo, getApproverFromUser, getSectorColor } from './utils';
 import {
   ShieldAlert,
@@ -145,10 +145,10 @@ export default function App() {
           // 1. Nova solicitação detectada
           if (!prev) {
             if (currentUser.role === 'master' || (currentUser.role === 'gestor' && currentUser.sector === req.sector)) {
-              sendDesktopNotification(`⚡ Nova Solicitação: ${req.code}`, {
-                body: `${req.requesterName} solicitou ${req.title} (${req.sector}).`,
-                tag: `new-req-${req.id}`,
-              });
+              const title = `⚡ Nova Solicitação: ${req.code}`;
+              const body = `${req.requesterName} solicitou ${req.title} (${req.sector}).`;
+              sendDesktopNotification(title, { body, tag: `new-req-${req.id}` });
+              pushSystemNotification({ title, message: body, type: 'request', requestCode: req.code });
               playNotificationSound();
             }
             continue;
@@ -157,10 +157,10 @@ export default function App() {
           // 2. Aprovado pelo Gestor -> Avisar Compras e Master
           if (prev.managerApprovalStatus === 'pendente' && req.managerApprovalStatus === 'aprovado') {
             if (currentUser.role === 'compras' || currentUser.role === 'master') {
-              sendDesktopNotification(`📦 Solicitação Aprovada pelo Gestor: ${req.code}`, {
-                body: `${req.title} foi aprovada e aguarda cotação comercial.`,
-                tag: `mgr-appr-${req.id}`,
-              });
+              const title = `📦 Solicitação Aprovada pelo Gestor: ${req.code}`;
+              const body = `${req.title} foi aprovada e aguarda cotação comercial.`;
+              sendDesktopNotification(title, { body, tag: `mgr-appr-${req.id}` });
+              pushSystemNotification({ title, message: body, type: 'purchasing', requestCode: req.code });
               playNotificationSound();
             }
           }
@@ -171,10 +171,10 @@ export default function App() {
 
           if (!wasDone && isNowDone) {
             if (currentUser.role === 'compras' || currentUser.role === 'master' || currentUser.id === req.requesterId) {
-              sendDesktopNotification(`✅ Pedido 100% Aprovado: ${req.code}`, {
-                body: `${req.title} foi aprovado pela Diretoria e liberado para compra!`,
-                tag: `full-appr-${req.id}`,
-              });
+              const title = `✅ Pedido 100% Aprovado: ${req.code}`;
+              const body = `${req.title} foi aprovado pela Diretoria e liberado para compra!`;
+              sendDesktopNotification(title, { body, tag: `full-appr-${req.id}` });
+              pushSystemNotification({ title, message: body, type: 'approval', requestCode: req.code });
               playNotificationSound();
             }
           }
