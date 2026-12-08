@@ -465,7 +465,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-slate-200 responsive-scroll-x">
         <button
           id="tab-aprovadores-dashboard"
           onClick={() => setActiveTab('aprovadores')}
@@ -791,8 +791,8 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
 
           {/* Users Table */}
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-700">
+            <div className="responsive-scroll-x">
+              <table className="w-full min-w-[680px] text-left text-xs text-slate-700">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold text-[10px] tracking-wider">
                   <tr>
                     <th className="py-3 px-4">Colaborador / E-mail</th>

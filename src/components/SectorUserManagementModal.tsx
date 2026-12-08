@@ -335,11 +335,11 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
   const activeRoleOption = DEV_ROLE_OPTIONS.find(r => r.value === selectedRole) || DEV_ROLE_OPTIONS[0];
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6">
-      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 relative my-auto">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-6">
+      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150 relative my-auto flex flex-col max-h-[92dvh]">
         
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/80 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className={`w-8 h-8 rounded-lg text-white flex items-center justify-center shadow-xs ${isMaster ? 'bg-slate-900' : 'bg-indigo-600'}`}>
               {isMaster ? <ShieldAlert className="w-4 h-4 text-amber-400" /> : <Users className="w-4 h-4" />}
@@ -372,7 +372,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
         </div>
 
         {/* Instructions banner */}
-        <div className={`px-6 py-3 border-b text-xs flex items-center gap-2 ${
+        <div className={`px-4 sm:px-6 py-2.5 sm:py-3 border-b text-xs flex items-center gap-2 shrink-0 ${
           isMaster
             ? 'bg-amber-50/70 border-amber-200/80 text-amber-950'
             : 'bg-indigo-50/60 border-indigo-100 text-indigo-900'
@@ -389,7 +389,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
           </span>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
           
           {/* Create User Form */}
           <form onSubmit={handleCreate} className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">

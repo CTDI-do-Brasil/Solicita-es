@@ -248,10 +248,10 @@ export const SectorView: React.FC<SectorViewProps> = ({
       </div>
 
       {/* 2-Column Workspace with Lateral Navigation Menu */}
-      <div className="flex flex-col lg:flex-row items-start gap-6">
+      <div className="flex flex-col lg:flex-row items-start gap-4 lg:gap-5 xl:gap-6">
         
         {/* LATERAL SIDEBAR: Menu de Navegação do Setor com Alerta */}
-        <aside className="w-full lg:w-72 shrink-0 lg:sticky lg:top-20 space-y-4">
+        <aside className="w-full lg:w-64 xl:w-72 2xl:w-80 shrink-0 sticky-sidebar-offset space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
             
             {/* Sidebar Header */}

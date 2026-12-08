@@ -171,24 +171,24 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-      <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between min-h-[76px] sm:min-h-[84px] md:min-h-[88px] py-2 sm:py-2.5 gap-3">
+      <div className="app-container">
+        <div className="flex items-center justify-between min-h-[60px] sm:min-h-[68px] lg:min-h-[74px] py-1.5 sm:py-2 gap-2 sm:gap-3">
           {/* Logo & Platform Name */}
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3.5 shrink-0 min-w-0">
             <img
               src="/ctdi-logo.png"
               alt="Logo CTDI"
-              className="h-8 sm:h-10 md:h-11 lg:h-[48px] w-auto object-contain shrink-0"
+              className="h-7 sm:h-9 md:h-10 lg:h-11 w-auto object-contain shrink-0"
             />
-            <div className="h-10 sm:h-12 md:h-13 w-[1.5px] bg-slate-200 rounded-full hidden sm:block shrink-0" />
-            <div className="flex items-center gap-2">
+            <div className="h-8 sm:h-10 md:h-11 w-[1.5px] bg-slate-200 rounded-full hidden sm:block shrink-0" />
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <img
                 src="/nexus-logo.png"
                 alt="Nexus - Procurement & Supply Chain Hub"
-                className="h-12 sm:h-14 md:h-[64px] lg:h-[70px] w-auto object-contain shrink-0 drop-shadow-2xs"
+                className="h-10 sm:h-12 md:h-13 lg:h-14 w-auto object-contain shrink-0 drop-shadow-2xs"
               />
               {isMaster && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                <span className="hidden sm:inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded text-[10px] sm:text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
                   MASTER / DEV
                 </span>
               )}
@@ -197,7 +197,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Master View Mode Switcher (When logged as Master) */}
           {isMaster && onSelectMasterViewMode && (
-            <div className="hidden lg:flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs gap-0.5">
+            <div className="hidden xl:flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs gap-0.5">
               <button
                 onClick={() => onSelectMasterViewMode('console')}
                 className={`px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
@@ -488,7 +488,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       onClick={() => setShowSwitchDropdown(false)}
                     />
                     {isMaster ? (
-                      <div className="absolute right-0 mt-2 w-[360px] sm:w-[420px] max-h-[82vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+                      <div className="absolute right-0 mt-2 w-[min(22.5rem,calc(100vw-1.5rem))] sm:w-[min(26.25rem,calc(100vw-2rem))] max-h-[82dvh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
                         {/* Header */}
                         <div className="px-4 py-3 border-b border-slate-200 bg-slate-900 text-white">
                           <div className="flex items-center justify-between gap-2">
@@ -775,7 +775,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </div>
                     ) : (
                       /* Non-master localhost quick switcher (preservado) */
-                      <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50">
+                      <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] max-h-[75dvh] overflow-y-auto bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50">
                         <div className="px-4 py-2 border-b border-slate-100 bg-slate-50">
                           <p className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
                             Simular Acesso de Usuário
@@ -1016,7 +1016,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {showUserMenu && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
-                  <div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                  <div className="absolute right-0 top-full mt-2 w-[min(18rem,calc(100vw-1.5rem))] bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                     <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70">
                       <p className="text-xs font-bold text-slate-900 leading-tight">
                         {currentUser.name}
@@ -1074,9 +1074,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Barra Compacta Responsiva do Simulador Master (para telas < lg) */}
+        {/* Barra Compacta Responsiva do Simulador Master (para telas < xl) */}
         {isMaster && onSelectMasterViewMode && (
-          <div className="lg:hidden pb-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="xl:hidden pb-2.5 flex flex-wrap items-center gap-1.5 text-xs">
             <button
               onClick={() => onSelectMasterViewMode('console')}
               className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${

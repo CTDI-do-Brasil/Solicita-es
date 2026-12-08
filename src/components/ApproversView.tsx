@@ -905,7 +905,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
         <div className="flex flex-col md:flex-row items-center justify-between gap-3">
           
           {/* Navigation Tabs */}
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl overflow-x-auto w-full md:w-auto">
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl responsive-scroll-x w-full md:w-auto">
             <button
               onClick={() => setActiveTab('minha_vez')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
@@ -1231,8 +1231,8 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
             </h3>
 
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-700">
+              <div className="responsive-scroll-x">
+                <table className="w-full min-w-[680px] text-left text-xs text-slate-700">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold text-[10px] tracking-wider">
                     <tr>
                       <th className="py-3 px-4">Código / Título</th>

@@ -93,7 +93,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
   const colaboradoresUsers = demoSourceUsers.filter(u => u.role === 'colaborador');
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen min-h-screen-safe bg-slate-100 flex flex-col justify-center py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
       
       {/* Container */}
       <div className="sm:mx-auto sm:w-full sm:max-w-lg text-center">

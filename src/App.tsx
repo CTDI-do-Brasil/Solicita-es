@@ -556,7 +556,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col font-sans text-slate-900 antialiased">
+    <div className="min-h-screen min-h-screen-safe bg-slate-100 flex flex-col font-sans text-slate-900 antialiased">
       {/* Top Application Navbar */}
       <Navbar
         currentUser={currentUser}
@@ -582,7 +582,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-[1800px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <main className="flex-1 app-container py-4 sm:py-6 lg:py-7">
         {currentUser.role === 'master' ? (
           <div>
             {masterViewMode === 'console' && (
@@ -1151,8 +1151,8 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
-        <div className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <footer className="bg-white border-t border-slate-200 py-3.5 sm:py-4 text-center text-xs text-slate-500">
+        <div className="app-container flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>Sistema Integrado de Compras Corporativas e Gestão Setorial</span>
           <span className="text-slate-400">
             Ambiente em Tempo Real • {ALL_SECTORS.length} Setores + Central de Compras Conectados

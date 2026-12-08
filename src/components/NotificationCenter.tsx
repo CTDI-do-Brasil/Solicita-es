@@ -363,7 +363,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ isDevMod
 
         {/* Painel Dropdown das Notificações */}
         {isOpen && (
-          <div className="absolute right-0 mt-2.5 w-96 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
+          <div className="absolute right-0 mt-2.5 w-[min(24rem,calc(100vw-1.5rem))] bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
             
             {/* Cabeçalho */}
             <div className="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between">
@@ -455,7 +455,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ isDevMod
             </div>
 
             {/* Lista das Notificações */}
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+            <div className="max-h-[min(20rem,55dvh)] overflow-y-auto divide-y divide-slate-100">
               {notifications.length === 0 ? (
                 <div className="py-8 text-center text-slate-400 text-xs">
                   Nenhuma notificação no momento.
