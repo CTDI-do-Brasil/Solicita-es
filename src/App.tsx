@@ -920,6 +920,7 @@ export default function App() {
                 <SectorView
                   key={`sim-sector-${simulatedSector}-${simulatedSectorRole}`}
                   currentUser={effectiveUser}
+                  isDevMode={currentUser.role === 'master'}
                   onOpenNewRequest={() => setShowRequestModal(true)}
                   onOpenManageUsers={() => setShowUserModal(true)}
                   onSelectRequest={(req) => setSelectedRequest(req)}
@@ -1036,6 +1037,7 @@ export default function App() {
                   <SectorView
                     key={`imp-sector-${effectiveUser.id}`}
                     currentUser={effectiveUser}
+                    isDevMode={currentUser.role === 'master'}
                     onOpenNewRequest={() => setShowRequestModal(true)}
                     onOpenManageUsers={() => setShowUserModal(true)}
                     onSelectRequest={(req) => setSelectedRequest(req)}
@@ -1088,6 +1090,7 @@ export default function App() {
       {showRequestModal && (
         <RequestModal
           currentUser={activeModalUser}
+          isDevMode={currentUser.role === 'master'}
           onClose={() => setShowRequestModal(false)}
           onRequestCreated={handleRequestCreated}
         />

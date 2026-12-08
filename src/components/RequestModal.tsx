@@ -17,6 +17,7 @@ import {
 
 interface RequestModalProps {
   currentUser: User;
+  isDevMode?: boolean;
   onClose: () => void;
   onRequestCreated: (newReq: PurchaseRequest) => void;
 }
@@ -32,6 +33,7 @@ interface FormItem {
 
 export const RequestModal: React.FC<RequestModalProps> = ({
   currentUser,
+  isDevMode = false,
   onClose,
   onRequestCreated,
 }) => {
@@ -254,7 +256,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
           )}
 
           {/* DEV Test Option: Simulate Collaborator to Require Manager Approval */}
-          {(currentUser.role === 'master' || currentUser.role === 'gestor') && (
+          {(isDevMode || currentUser.role === 'master') && (currentUser.role === 'master' || currentUser.role === 'gestor') && (
             <div className="p-3.5 bg-amber-50/90 border-2 border-amber-300 rounded-xl flex items-center justify-between gap-3 text-xs text-amber-950">
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-bold shrink-0">

@@ -42,6 +42,7 @@ import { VersionControlPanel } from './VersionControlPanel';
 
 interface SectorViewProps {
   currentUser: User;
+  isDevMode?: boolean;
   onOpenNewRequest: () => void;
   onOpenManageUsers: () => void;
   onSelectRequest: (req: PurchaseRequest) => void;
@@ -50,6 +51,7 @@ interface SectorViewProps {
 
 export const SectorView: React.FC<SectorViewProps> = ({
   currentUser,
+  isDevMode = false,
   onOpenNewRequest,
   onOpenManageUsers,
   onSelectRequest,
@@ -568,10 +570,10 @@ export const SectorView: React.FC<SectorViewProps> = ({
                 Criar Nova Solicitação
               </button>
 
-              {isManager && (
+              {(isDevMode || currentUser.role === 'master') && isManager && (
                 <div className="mt-5 pt-4 border-t border-slate-100 max-w-sm mx-auto space-y-2">
                   <p className="text-[11px] font-semibold text-slate-500">
-                    Modo de Teste DEV / Gestor:
+                    Modo de Teste DEV:
                   </p>
                   <button
                     type="button"
