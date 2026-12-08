@@ -7,7 +7,6 @@ import {
   UserPlus, 
   Users, 
   Mail, 
-  Briefcase, 
   CheckCircle2, 
   AlertCircle,
   ShieldCheck,
@@ -87,7 +86,6 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
   });
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [position, setPosition] = useState('');
   const [initialPassword, setInitialPassword] = useState('');
   const [selectedProjects, setSelectedProjects] = useState<ProjectType[]>(['Manutenção/Engenharia']);
   const [successMsg, setSuccessMsg] = useState('');
@@ -167,7 +165,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
     setSuccessMsg('');
     setLastResetInfo(null);
 
-    if (!name.trim() || !email.trim() || !position.trim()) {
+    if (!name.trim() || !email.trim()) {
       setErrorMsg('Por favor, preencha todos os campos obrigatórios.');
       return;
     }
@@ -190,12 +188,22 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
 
       if (isMaster) {
         const resolvedIsApprover = selectedRole === 'aprovador' ? true : alsoApprover;
+        const defaultPosition =
+          selectedRole === 'master'
+            ? 'Desenvolvedor Master'
+            : selectedRole === 'compras'
+            ? 'Compras'
+            : selectedRole === 'gestor'
+            ? 'Gestor'
+            : selectedRole === 'aprovador'
+            ? 'Aprovador'
+            : 'Solicitante';
         newUser = storage.createMasterUser({
           name: name.trim(),
           email: email.trim().toLowerCase(),
           role: selectedRole,
           sector: selectedSector,
-          position: position.trim(),
+          position: defaultPosition,
           password: chosenPassword,
           allowedProjects: requiresProjects ? selectedProjects : [...ALL_PROJECTS],
           isApprover: resolvedIsApprover,
@@ -205,7 +213,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
         newUser = storage.createUserByManager(manager, {
           name: name.trim(),
           email: email.trim().toLowerCase(),
-          position: position.trim(),
+          position: 'Solicitante',
           password: chosenPassword,
           allowedProjects: selectedProjects,
         });
@@ -214,7 +222,6 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
       setAllUsers(prev => [...prev.filter(u => u.id !== newUser.id), newUser]);
       setName('');
       setEmail('');
-      setPosition('');
       setInitialPassword('');
       setSelectedProjects(['Manutenção/Engenharia']);
       setAlsoApprover(false);
@@ -602,52 +609,22 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Cargo / Função
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
-                    <Briefcase className="w-3.5 h-3.5" />
-                  </div>
-                  <input
-                    id="new-user-position"
-                    type="text"
-                    required
-                    value={position}
-                    onChange={(e) => setPosition(e.target.value)}
-                    placeholder={
-                      effectiveRole === 'gestor'
-                        ? 'ex: Gerente de Engenharia'
-                        : effectiveRole === 'compras'
-                        ? 'ex: Comprador Pleno, Coordenador de Suprimentos'
-                        : effectiveRole === 'aprovador'
-                        ? 'ex: Diretor Financeiro, Diretor Industrial'
-                        : 'ex: Analista de Processos, Operador Líder'
-                    }
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden"
-                  />
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Senha Inicial (Opcional - Padrão: 123456)
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
+                  <Lock className="w-3.5 h-3.5" />
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Senha Inicial (Opcional - Padrão: 123456)
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
-                    <Lock className="w-3.5 h-3.5" />
-                  </div>
-                  <input
-                    id="new-user-password"
-                    type="text"
-                    value={initialPassword}
-                    onChange={(e) => setInitialPassword(e.target.value)}
-                    placeholder="123456"
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden font-mono"
-                  />
-                </div>
+                <input
+                  id="new-user-password"
+                  type="text"
+                  value={initialPassword}
+                  onChange={(e) => setInitialPassword(e.target.value)}
+                  placeholder="123456"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden font-mono"
+                />
               </div>
             </div>
 

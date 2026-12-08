@@ -78,7 +78,7 @@ router.post('/', async (req: Request, res: Response) => {
       data.email,
       data.role,
       data.sector,
-      data.position,
+      data.position ?? '',
       data.avatarUrl || null,
       data.password || '123456',
       allowedProjects,

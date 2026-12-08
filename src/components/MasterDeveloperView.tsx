@@ -86,7 +86,6 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   const [formEmail, setFormEmail] = useState('');
   const [formSector, setFormSector] = useState<SectorType>('Produção');
   const [formRole, setFormRole] = useState<UserRole>('colaborador');
-  const [formPosition, setFormPosition] = useState('');
   const [formPassword, setFormPassword] = useState('');
   const [formProjects, setFormProjects] = useState<ProjectType[]>(['Manutenção/Engenharia']);
   const [formIsApprover, setFormIsApprover] = useState(false);
@@ -181,7 +180,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
       const matchSearch = !userSearch.trim() || 
         u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
         u.email.toLowerCase().includes(userSearch.toLowerCase()) ||
-        u.position.toLowerCase().includes(userSearch.toLowerCase()) ||
+        (u.position || '').toLowerCase().includes(userSearch.toLowerCase()) ||
         u.sector.toLowerCase().includes(userSearch.toLowerCase());
       return matchSector && matchRole && matchSearch;
     });
@@ -211,7 +210,6 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     setFormEmail('');
     setFormSector('Produção');
     setFormRole('colaborador');
-    setFormPosition('');
     setFormPassword('');
     setFormProjects(['Manutenção/Engenharia']);
     setFormIsApprover(false);
@@ -227,7 +225,6 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     setFormEmail(user.email);
     setFormSector(user.sector);
     setFormRole(user.role);
-    setFormPosition(user.position);
     setFormPassword('');
     const projs = Array.isArray(user.allowedProjects) && user.allowedProjects.length > 0
       ? user.allowedProjects
@@ -246,7 +243,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     e.preventDefault();
     setUserFormError('');
 
-    if (!formName.trim() || !formEmail.trim() || !formPosition.trim()) {
+    if (!formName.trim() || !formEmail.trim()) {
       setUserFormError('Preencha todos os campos obrigatórios.');
       return;
     }
@@ -271,13 +268,24 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     const resolvedApproverLevel: ApproverName | undefined =
       resolvedIsApprover && formApproverLevel ? formApproverLevel : undefined;
 
+    const defaultPosition =
+      formRole === 'master'
+        ? 'Desenvolvedor Master'
+        : formRole === 'compras'
+        ? 'Compras'
+        : formRole === 'gestor'
+        ? 'Gestor'
+        : formRole === 'aprovador'
+        ? 'Aprovador'
+        : 'Solicitante';
+
     if (editingUser) {
       storage.updateUser(editingUser.id, {
         name: formName.trim(),
         email: normalizedEmail,
         sector: formSector,
         role: formRole,
-        position: formPosition.trim(),
+        position: editingUser.position || defaultPosition,
         allowedProjects: resolvedProjects,
         isApprover: resolvedIsApprover,
         approverLevel: resolvedApproverLevel,
@@ -289,7 +297,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         email: normalizedEmail,
         sector: formSector,
         role: formRole,
-        position: formPosition.trim(),
+        position: defaultPosition,
         password: formPassword.trim() || '123456',
         allowedProjects: resolvedProjects,
         isApprover: resolvedIsApprover,
@@ -1593,20 +1601,6 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                     </select>
                   </div>
                 )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Cargo / Função <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={formPosition}
-                  onChange={(e) => setFormPosition(e.target.value)}
-                  placeholder="ex: Engenheiro Mecânico, Comprador Pleno, Diretor..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-hidden"
-                  required
-                />
               </div>
 
               <div>
