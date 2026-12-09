@@ -1,7 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import { User, PurchaseRequest, RequestItem, ProjectType, ALL_PROJECTS } from '../types';
+import React, { useState, useMemo, useEffect } from 'react';
+import { User, PurchaseRequest, RequestItem, ProjectType } from '../types';
 import { storage, canSendDirectToPurchasing } from '../storage';
-import { getProjectColor } from '../utils';
 import { 
   X, 
   Send, 
@@ -37,25 +36,47 @@ export const RequestModal: React.FC<RequestModalProps> = ({
   onClose,
   onRequestCreated,
 }) => {
+  const [activeProjects, setActiveProjects] = useState<ProjectType[]>(() =>
+    storage.getActiveProjectNames()
+  );
+
+  useEffect(() => {
+    const refresh = () => setActiveProjects(storage.getActiveProjectNames());
+    window.addEventListener('storage-projects-updated', refresh);
+    return () => window.removeEventListener('storage-projects-updated', refresh);
+  }, []);
+
   const availableProjects: ProjectType[] = useMemo(() => {
     if (currentUser.role === 'colaborador') {
       if (Array.isArray(currentUser.allowedProjects) && currentUser.allowedProjects.length > 0) {
+        const activeAllowed = currentUser.allowedProjects.filter(p => activeProjects.includes(p));
+        if (activeAllowed.length > 0) return activeAllowed;
         return currentUser.allowedProjects;
       }
-      return ['Manutenção/Engenharia'];
+      return [activeProjects.includes('Manutenção/Engenharia') ? 'Manutenção/Engenharia' : activeProjects[0] || 'Manutenção/Engenharia'];
     }
-    return ALL_PROJECTS;
-  }, [currentUser]);
+    return activeProjects;
+  }, [currentUser, activeProjects]);
 
   const [project, setProject] = useState<ProjectType>(() => {
     if (currentUser.role === 'colaborador') {
       if (Array.isArray(currentUser.allowedProjects) && currentUser.allowedProjects.length > 0) {
-        return currentUser.allowedProjects[0];
+        const initialActive = storage.getActiveProjectNames();
+        const activeAllowed = currentUser.allowedProjects.filter(p => initialActive.includes(p));
+        return activeAllowed[0] || currentUser.allowedProjects[0];
       }
-      return 'Manutenção/Engenharia';
     }
-    return 'Manutenção/Engenharia';
+    const initialActive = storage.getActiveProjectNames();
+    return initialActive.includes('Manutenção/Engenharia')
+      ? 'Manutenção/Engenharia'
+      : initialActive[0] || 'Manutenção/Engenharia';
   });
+
+  useEffect(() => {
+    if (availableProjects.length > 0 && !availableProjects.includes(project)) {
+      setProject(availableProjects[0]);
+    }
+  }, [availableProjects, project]);
 
   const [reason, setReason] = useState('');
   const [priority, setPriority] = useState<'baixa' | 'media' | 'alta' | 'urgente'>('media');

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { User, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS } from '../types';
+import { User, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType } from '../types';
 import { storage } from '../storage';
 import { 
   formatCurrency, 
@@ -754,7 +754,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                   className="w-full sm:w-auto px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 font-semibold focus:ring-2 focus:ring-cyan-500 outline-hidden"
                 >
                   <option value="todos">Todos os Projetos</option>
-                  {ALL_PROJECTS.map(p => (
+                  {storage.getAllProjectNames().map(p => (
                     <option key={p} value={p}>{p}</option>
                   ))}
                 </select>

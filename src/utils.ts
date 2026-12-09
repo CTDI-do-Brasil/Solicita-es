@@ -1,4 +1,4 @@
-import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, PurchaseApprovals, ApproverStepState } from './types';
+import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, ProjectColorKey, ProjectItem, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, PurchaseApprovals, ApproverStepState } from './types';
 
 export function formatCurrency(value?: number | null): string {
   if (value === undefined || value === null || isNaN(value)) {
@@ -413,64 +413,255 @@ export function getSectorColor(sector: SectorType): {
   }
 }
 
+export const PROJECT_COLOR_PALETTE: Record<
+  ProjectColorKey,
+  {
+    label: string;
+    badge: string;
+    dot: string;
+    text: string;
+    bg: string;
+    swatch: string;
+  }
+> = {
+  sky: {
+    label: 'Azul Céu',
+    badge: 'bg-sky-100 text-sky-800 border-sky-300',
+    dot: 'bg-sky-500',
+    text: 'text-sky-800',
+    bg: 'bg-sky-50',
+    swatch: 'bg-sky-500',
+  },
+  red: {
+    label: 'Vermelho',
+    badge: 'bg-red-100 text-red-800 border-red-300',
+    dot: 'bg-red-500',
+    text: 'text-red-800',
+    bg: 'bg-red-50',
+    swatch: 'bg-red-500',
+  },
+  purple: {
+    label: 'Roxo',
+    badge: 'bg-purple-100 text-purple-800 border-purple-300',
+    dot: 'bg-purple-500',
+    text: 'text-purple-800',
+    bg: 'bg-purple-50',
+    swatch: 'bg-purple-500',
+  },
+  blue: {
+    label: 'Azul',
+    badge: 'bg-blue-100 text-blue-800 border-blue-300',
+    dot: 'bg-blue-600',
+    text: 'text-blue-800',
+    bg: 'bg-blue-50',
+    swatch: 'bg-blue-600',
+  },
+  amber: {
+    label: 'Âmbar',
+    badge: 'bg-amber-100 text-amber-900 border-amber-300',
+    dot: 'bg-amber-500',
+    text: 'text-amber-900',
+    bg: 'bg-amber-50',
+    swatch: 'bg-amber-500',
+  },
+  emerald: {
+    label: 'Esmeralda',
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    dot: 'bg-emerald-500',
+    text: 'text-emerald-800',
+    bg: 'bg-emerald-50',
+    swatch: 'bg-emerald-500',
+  },
+  indigo: {
+    label: 'Índigo',
+    badge: 'bg-indigo-100 text-indigo-800 border-indigo-300',
+    dot: 'bg-indigo-500',
+    text: 'text-indigo-800',
+    bg: 'bg-indigo-50',
+    swatch: 'bg-indigo-500',
+  },
+  teal: {
+    label: 'Turquesa',
+    badge: 'bg-teal-100 text-teal-800 border-teal-300',
+    dot: 'bg-teal-500',
+    text: 'text-teal-800',
+    bg: 'bg-teal-50',
+    swatch: 'bg-teal-500',
+  },
+  rose: {
+    label: 'Rosa Escuro',
+    badge: 'bg-rose-100 text-rose-800 border-rose-300',
+    dot: 'bg-rose-500',
+    text: 'text-rose-800',
+    bg: 'bg-rose-50',
+    swatch: 'bg-rose-500',
+  },
+  orange: {
+    label: 'Laranja',
+    badge: 'bg-orange-100 text-orange-800 border-orange-300',
+    dot: 'bg-orange-500',
+    text: 'text-orange-800',
+    bg: 'bg-orange-50',
+    swatch: 'bg-orange-500',
+  },
+  pink: {
+    label: 'Rosa',
+    badge: 'bg-pink-100 text-pink-800 border-pink-300',
+    dot: 'bg-pink-500',
+    text: 'text-pink-800',
+    bg: 'bg-pink-50',
+    swatch: 'bg-pink-500',
+  },
+  cyan: {
+    label: 'Ciano',
+    badge: 'bg-cyan-100 text-cyan-800 border-cyan-300',
+    dot: 'bg-cyan-500',
+    text: 'text-cyan-800',
+    bg: 'bg-cyan-50',
+    swatch: 'bg-cyan-500',
+  },
+  slate: {
+    label: 'Cinza',
+    badge: 'bg-slate-100 text-slate-800 border-slate-300',
+    dot: 'bg-slate-500',
+    text: 'text-slate-800',
+    bg: 'bg-slate-50',
+    swatch: 'bg-slate-500',
+  },
+};
+
+export const PROJECT_COLOR_KEYS: ProjectColorKey[] = [
+  'sky',
+  'red',
+  'purple',
+  'blue',
+  'amber',
+  'emerald',
+  'indigo',
+  'teal',
+  'rose',
+  'orange',
+  'pink',
+  'cyan',
+  'slate',
+];
+
+const AUTO_PROJECT_COLOR_KEYS: ProjectColorKey[] = [
+  'indigo',
+  'teal',
+  'rose',
+  'orange',
+  'cyan',
+  'pink',
+  'sky',
+  'purple',
+  'emerald',
+  'amber',
+  'blue',
+  'red',
+];
+
+let projectColorRegistry: Map<string, ProjectColorKey> | null = null;
+
+export function syncProjectColorRegistry(projects: ProjectItem[]) {
+  const map = new Map<string, ProjectColorKey>();
+  for (const p of projects || []) {
+    if (p?.name && p.color && PROJECT_COLOR_PALETTE[p.color]) {
+      map.set(p.name.trim().toLowerCase(), p.color);
+    }
+  }
+  projectColorRegistry = map;
+}
+
+export function pickAutoProjectColor(existingColors: ProjectColorKey[]): ProjectColorKey {
+  for (const key of AUTO_PROJECT_COLOR_KEYS) {
+    if (!existingColors.includes(key)) {
+      return key;
+    }
+  }
+  return AUTO_PROJECT_COLOR_KEYS[existingColors.length % AUTO_PROJECT_COLOR_KEYS.length];
+}
+
+function getOrLoadProjectColorRegistry(): Map<string, ProjectColorKey> {
+  if (projectColorRegistry) return projectColorRegistry;
+  const map = new Map<string, ProjectColorKey>();
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem('compras_app_projects_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          for (const p of parsed) {
+            if (p?.name && p.color && PROJECT_COLOR_PALETTE[p.color as ProjectColorKey]) {
+              map.set(String(p.name).trim().toLowerCase(), p.color as ProjectColorKey);
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  projectColorRegistry = map;
+  return map;
+}
+
+export function getProjectColorByKey(color?: ProjectColorKey): {
+  badge: string;
+  dot: string;
+  text: string;
+  bg: string;
+} {
+  const entry = (color && PROJECT_COLOR_PALETTE[color]) || PROJECT_COLOR_PALETTE.slate;
+  return {
+    badge: entry.badge,
+    dot: entry.dot,
+    text: entry.text,
+    bg: entry.bg,
+  };
+}
+
 export function getProjectColor(project?: ProjectType | string): {
   badge: string;
   dot: string;
   text: string;
   bg: string;
 } {
+  if (!project) {
+    return getProjectColorByKey('slate');
+  }
+
+  const normalized = String(project).trim().toLowerCase();
+  const registry = getOrLoadProjectColorRegistry();
+  const registeredKey = registry.get(normalized);
+  if (registeredKey) {
+    return getProjectColorByKey(registeredKey);
+  }
+
   switch (project) {
     case 'Cielo':
-      return {
-        badge: 'bg-sky-100 text-sky-800 border-sky-300',
-        dot: 'bg-sky-500',
-        text: 'text-sky-800',
-        bg: 'bg-sky-50',
-      };
+      return getProjectColorByKey('sky');
     case 'Claro':
-      return {
-        badge: 'bg-red-100 text-red-800 border-red-300',
-        dot: 'bg-red-500',
-        text: 'text-red-800',
-        bg: 'bg-red-50',
-      };
+      return getProjectColorByKey('red');
     case 'VIVO':
-      return {
-        badge: 'bg-purple-100 text-purple-800 border-purple-300',
-        dot: 'bg-purple-500',
-        text: 'text-purple-800',
-        bg: 'bg-purple-50',
-      };
+      return getProjectColorByKey('purple');
     case 'TIM':
-      return {
-        badge: 'bg-blue-100 text-blue-800 border-blue-300',
-        dot: 'bg-blue-600',
-        text: 'text-blue-800',
-        bg: 'bg-blue-50',
-      };
+      return getProjectColorByKey('blue');
     case 'Alloha':
-      return {
-        badge: 'bg-amber-100 text-amber-900 border-amber-300',
-        dot: 'bg-amber-500',
-        text: 'text-amber-900',
-        bg: 'bg-amber-50',
-      };
+      return getProjectColorByKey('amber');
     case 'Manutenção/Engenharia':
     case 'Manutenção':
     case 'Engenharia':
-      return {
-        badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-        dot: 'bg-emerald-500',
-        text: 'text-emerald-800',
-        bg: 'bg-emerald-50',
-      };
-    default:
-      return {
-        badge: 'bg-slate-100 text-slate-800 border-slate-300',
-        dot: 'bg-slate-500',
-        text: 'text-slate-800',
-        bg: 'bg-slate-50',
-      };
+      return getProjectColorByKey('emerald');
+    default: {
+      // Cor consistente gerada automaticamente pelo nome para projetos customizados
+      let hash = 0;
+      for (let i = 0; i < normalized.length; i++) {
+        hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0;
+      }
+      const key = AUTO_PROJECT_COLOR_KEYS[hash % AUTO_PROJECT_COLOR_KEYS.length];
+      return getProjectColorByKey(key);
+    }
   }
 }
 

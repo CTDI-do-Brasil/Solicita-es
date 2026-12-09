@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { User, PurchaseRequest, SectorType, UserRole, ALL_SECTORS, ProjectType, ALL_PROJECTS, ApproverName, APPROVAL_CHAIN } from '../types';
+import { User, PurchaseRequest, SectorType, UserRole, ALL_SECTORS, ProjectType, ProjectItem, ProjectColorKey, ApproverName, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
 import { 
   formatCurrency, 
@@ -8,6 +8,10 @@ import {
   getManagerApprovalInfo, 
   getSectorColor,
   getProjectColor,
+  getProjectColorByKey,
+  PROJECT_COLOR_PALETTE,
+  PROJECT_COLOR_KEYS,
+  pickAutoProjectColor,
   getLatestRequestStatusInfo,
   isOrderDelayed
 } from '../utils';
@@ -43,7 +47,11 @@ import {
   Volume2,
   UserX,
   UserCheck,
-  SkipForward
+  SkipForward,
+  FolderKanban,
+  Power,
+  X,
+  Palette
 } from 'lucide-react';
 import { VersionControlPanel } from './VersionControlPanel';
 import { ApproversView } from './ApproversView';
@@ -72,7 +80,16 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   onOpenNewRequest,
   requestsVersion,
 }) => {
-  const [activeTab, setActiveTab] = useState<'aprovadores' | 'usuarios' | 'solicitacoes' | 'setores' | 'versoes' | 'devtools'>('aprovadores');
+  const [activeTab, setActiveTab] = useState<'aprovadores' | 'usuarios' | 'solicitacoes' | 'projetos' | 'setores' | 'versoes' | 'devtools'>('aprovadores');
+
+  // Dynamic Projects / Operations Management State (DEV-only)
+  const [newProjectName, setNewProjectName] = useState('');
+  const [newProjectColor, setNewProjectColor] = useState<ProjectColorKey | 'auto'>('auto');
+  const [projectFeedback, setProjectFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [savingProject, setSavingProject] = useState(false);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
+  const [editProjectName, setEditProjectName] = useState('');
+  const [editProjectColor, setEditProjectColor] = useState<ProjectColorKey>('indigo');
   
   // User Management State
   const [userSearch, setUserSearch] = useState('');
@@ -160,6 +177,108 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestsVersion]);
 
+  const projects = useMemo<ProjectItem[]>(() => {
+    return storage.getProjects();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestsVersion]);
+
+  const activeProjectNames = useMemo<ProjectType[]>(() => {
+    const active = projects.filter(p => p.active).map(p => p.name);
+    return active.length > 0 ? active : storage.getActiveProjectNames();
+  }, [projects]);
+
+  const previewAutoColor = useMemo<ProjectColorKey>(() => {
+    return pickAutoProjectColor(projects.map(p => p.color));
+  }, [projects]);
+
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProjectFeedback(null);
+    if (!newProjectName.trim()) {
+      setProjectFeedback({ type: 'error', message: 'Informe o nome do novo projeto / operação.' });
+      return;
+    }
+    setSavingProject(true);
+    try {
+      const res = await storage.createProject(newProjectName, newProjectColor, currentUser);
+      if (!res.ok) {
+        setProjectFeedback({ type: 'error', message: res.error || 'Não foi possível criar o projeto.' });
+        return;
+      }
+      setNewProjectName('');
+      setNewProjectColor('auto');
+      setProjectFeedback({
+        type: 'success',
+        message: `Projeto / operação "${res.project?.name}" criado com sucesso e já disponível em "Projeto / Operação Destino"!`,
+      });
+    } finally {
+      setSavingProject(false);
+    }
+  };
+
+  const handleStartEditProject = (proj: ProjectItem) => {
+    setProjectFeedback(null);
+    setEditingProjectId(proj.id);
+    setEditProjectName(proj.name);
+    setEditProjectColor(proj.color);
+  };
+
+  const handleSaveEditProject = async (proj: ProjectItem) => {
+    setProjectFeedback(null);
+    if (!editProjectName.trim()) {
+      setProjectFeedback({ type: 'error', message: 'O nome do projeto / operação não pode ficar vazio.' });
+      return;
+    }
+    const res = await storage.updateProject(proj.id, {
+      name: editProjectName.trim(),
+      color: editProjectColor,
+    });
+    if (!res.ok) {
+      setProjectFeedback({ type: 'error', message: res.error || 'Não foi possível atualizar o projeto.' });
+      return;
+    }
+    setEditingProjectId(null);
+    setProjectFeedback({
+      type: 'success',
+      message: `Projeto / operação "${res.project?.name || editProjectName.trim()}" atualizado com sucesso.`,
+    });
+  };
+
+  const handleToggleProjectActive = async (proj: ProjectItem) => {
+    setProjectFeedback(null);
+    const nextActive = !proj.active;
+    const res = await storage.updateProject(proj.id, { active: nextActive });
+    if (!res.ok) {
+      setProjectFeedback({ type: 'error', message: res.error || 'Não foi possível alterar o status.' });
+      return;
+    }
+    setProjectFeedback({
+      type: 'success',
+      message: nextActive
+        ? `"${proj.name}" reativado e disponível novamente para novas solicitações.`
+        : `"${proj.name}" desativado. Ele não aparecerá em novas solicitações, mas o histórico permanece preservado.`,
+    });
+  };
+
+  const handleDeleteProject = async (proj: ProjectItem) => {
+    setProjectFeedback(null);
+    if (!confirm(`Excluir permanentemente o projeto / operação "${proj.name}"?`)) {
+      return;
+    }
+    const res = await storage.deleteProject(proj.id);
+    if (!res.ok) {
+      setProjectFeedback({ type: 'error', message: res.error || 'Não foi possível excluir o projeto.' });
+      return;
+    }
+    if (editingProjectId === proj.id) {
+      setEditingProjectId(null);
+    }
+    setProjectFeedback({
+      type: 'success',
+      message: `Projeto / operação "${proj.name}" excluído permanentemente.`,
+    });
+  };
+
   // Metrics
   const totalGlobalSpent = useMemo(() => {
     return allRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
@@ -211,7 +330,10 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     setFormSector('Produção');
     setFormRole('colaborador');
     setFormPassword('');
-    setFormProjects(['Manutenção/Engenharia']);
+    const defaultProj = activeProjectNames.includes('Manutenção/Engenharia')
+      ? 'Manutenção/Engenharia'
+      : activeProjectNames[0] || 'Manutenção/Engenharia';
+    setFormProjects([defaultProj]);
     setFormIsApprover(false);
     setFormApproverLevel('');
     setUserFormError('');
@@ -263,7 +385,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
       return;
     }
 
-    const resolvedProjects = requiresProjects ? formProjects : [...ALL_PROJECTS];
+    const resolvedProjects = requiresProjects ? formProjects : [...activeProjectNames];
     const resolvedIsApprover = formRole === 'aprovador' ? true : formIsApprover;
     const resolvedApproverLevel: ApproverName | undefined =
       resolvedIsApprover && formApproverLevel ? formApproverLevel : undefined;
@@ -383,10 +505,21 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
 
             <button
               onClick={handleOpenCreateUser}
-              className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors shadow-xs"
+              className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
             >
               <UserPlus className="w-4 h-4" />
               <span>+ Novo Usuário / Colaborador</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setActiveTab('projetos');
+                setTimeout(() => document.getElementById('new-project-name-input')?.focus(), 60);
+              }}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
+            >
+              <FolderKanban className="w-4 h-4" />
+              <span>+ Novo Projeto / Operação</span>
             </button>
 
             <button
@@ -509,6 +642,22 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
           <span>Todas as Solicitações (Supervisão Geral)</span>
           <span className="text-xs px-2 py-0.2 rounded-full bg-slate-100 text-slate-700 font-mono">
             {allRequests.length}
+          </span>
+        </button>
+
+        <button
+          id="tab-projetos-operacoes"
+          onClick={() => setActiveTab('projetos')}
+          className={`pb-3 px-3 text-xs sm:text-sm font-semibold border-b-2 flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
+            activeTab === 'projetos'
+              ? 'border-emerald-600 text-emerald-700 font-bold'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <FolderKanban className="w-4 h-4 text-emerald-600" />
+          <span>Projetos / Operações</span>
+          <span className="text-xs px-2 py-0.2 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono">
+            {activeProjectNames.length}
           </span>
         </button>
 
@@ -1144,6 +1293,336 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         </div>
       )}
 
+      {/* TAB 2B: PROJECTS / OPERATIONS MANAGEMENT (DEV ONLY) */}
+      {activeTab === 'projetos' && (
+        <div className="space-y-5">
+          {/* Create Project Card */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <FolderKanban className="w-4 h-4 text-emerald-600" />
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                    Gerenciar Projetos / Operações Destino
+                  </h2>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 uppercase">
+                    Exclusivo DEV
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Os itens ativos abaixo aparecem automaticamente no campo <strong>"Projeto / Operação Destino"</strong> ao abrir novas solicitações, nos filtros e nas permissões de colaboradores.
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0">
+                {activeProjectNames.length} ativo(s) de {projects.length}
+              </span>
+            </div>
+
+            {projectFeedback && (
+              <div
+                className={`p-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 border ${
+                  projectFeedback.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-rose-50 text-rose-800 border-rose-200'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {projectFeedback.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                  )}
+                  <span>{projectFeedback.message}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setProjectFeedback(null)}
+                  className="p-0.5 rounded hover:bg-black/5 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateProject} className="space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+                <div className="lg:col-span-6">
+                  <label
+                    htmlFor="new-project-name-input"
+                    className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1"
+                  >
+                    Nome do Novo Projeto / Operação <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="new-project-name-input"
+                    type="text"
+                    maxLength={100}
+                    value={newProjectName}
+                    onChange={(e) => setNewProjectName(e.target.value)}
+                    placeholder="ex: Motorola, Logística, Engenharia Clínica, Vivo B2B..."
+                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-hidden"
+                    required
+                  />
+                </div>
+
+                <div className="lg:col-span-3">
+                  <span className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                    Prévia do Badge
+                  </span>
+                  <div className="h-[42px] px-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2">
+                    {(() => {
+                      const effectiveKey: ProjectColorKey =
+                        newProjectColor === 'auto' ? previewAutoColor : newProjectColor;
+                      const style = getProjectColorByKey(effectiveKey);
+                      return (
+                        <span
+                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full border shadow-2xs truncate max-w-full ${style.badge}`}
+                        >
+                          {newProjectName.trim() || 'Novo Projeto'}
+                        </span>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-3">
+                  <button
+                    type="submit"
+                    disabled={savingProject || !newProjectName.trim()}
+                    className="w-full h-[42px] px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{savingProject ? 'Salvando...' : 'Criar Projeto / Operação'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Badge Color Picker (Auto or Manual) */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                    <Palette className="w-3.5 h-3.5 text-emerald-600" />
+                    Cor do Badge
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {newProjectColor === 'auto'
+                      ? `Automática (${PROJECT_COLOR_PALETTE[previewAutoColor].label})`
+                      : PROJECT_COLOR_PALETTE[newProjectColor].label}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNewProjectColor('auto')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 ${
+                      newProjectColor === 'auto'
+                        ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Automática</span>
+                  </button>
+
+                  <div className="h-5 w-px bg-slate-200 mx-0.5" />
+
+                  {PROJECT_COLOR_KEYS.map((colorKey) => {
+                    const entry = PROJECT_COLOR_PALETTE[colorKey];
+                    const selected = newProjectColor === colorKey;
+                    return (
+                      <button
+                        key={colorKey}
+                        type="button"
+                        onClick={() => setNewProjectColor(colorKey)}
+                        title={entry.label}
+                        className={`w-7 h-7 rounded-full ${entry.swatch} flex items-center justify-center transition-transform cursor-pointer ${
+                          selected
+                            ? 'ring-2 ring-offset-2 ring-slate-900 scale-110'
+                            : 'opacity-80 hover:opacity-100 hover:scale-105'
+                        }`}
+                      >
+                        {selected && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </form>
+          </div>
+
+          {/* Projects List */}
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+            <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Projetos / Operações Cadastrados ({projects.length})
+              </h3>
+              <span className="text-[11px] text-slate-500">
+                Desative para ocultar de novas solicitações mantendo o histórico
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {projects.map((proj) => {
+                const isEditing = editingProjectId === proj.id;
+                const linkedRequests = allRequests.filter(r => r.project === proj.name).length;
+                const linkedCollaborators = users.filter(
+                  u => u.role === 'colaborador' && Array.isArray(u.allowedProjects) && u.allowedProjects.includes(proj.name)
+                ).length;
+                const isLastActive = proj.active && activeProjectNames.length <= 1;
+                const colorStyle = getProjectColorByKey(proj.color);
+
+                return (
+                  <div
+                    key={proj.id}
+                    className={`p-4 sm:px-5 transition-colors ${
+                      proj.active ? 'bg-white hover:bg-slate-50/70' : 'bg-slate-50/80'
+                    }`}
+                  >
+                    {isEditing ? (
+                      <div className="space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                          <input
+                            type="text"
+                            maxLength={100}
+                            value={editProjectName}
+                            onChange={(e) => setEditProjectName(e.target.value)}
+                            className="flex-1 px-3 py-1.5 border border-indigo-300 rounded-lg text-sm font-semibold text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-hidden bg-white"
+                            autoFocus
+                          />
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                                getProjectColorByKey(editProjectColor).badge
+                              }`}
+                            >
+                              {editProjectName.trim() || proj.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditProject(proj)}
+                              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Salvar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingProjectId(null)}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[11px] font-semibold text-slate-500 mr-1">Cor:</span>
+                          {PROJECT_COLOR_KEYS.map((colorKey) => {
+                            const entry = PROJECT_COLOR_PALETTE[colorKey];
+                            const selected = editProjectColor === colorKey;
+                            return (
+                              <button
+                                key={colorKey}
+                                type="button"
+                                onClick={() => setEditProjectColor(colorKey)}
+                                title={entry.label}
+                                className={`w-6 h-6 rounded-full ${entry.swatch} flex items-center justify-center transition-transform cursor-pointer ${
+                                  selected
+                                    ? 'ring-2 ring-offset-2 ring-slate-900 scale-110'
+                                    : 'opacity-75 hover:opacity-100'
+                                }`}
+                              >
+                                {selected && <Check className="w-3 h-3 text-white stroke-[3]" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <span
+                            className={`text-xs font-bold px-3 py-1 rounded-full border shadow-2xs ${
+                              proj.active ? colorStyle.badge : 'bg-slate-200 text-slate-600 border-slate-300 line-through'
+                            }`}
+                          >
+                            {proj.name}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                              proj.active
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-slate-200/80 text-slate-600 border-slate-300'
+                            }`}
+                          >
+                            {proj.active ? 'Ativo' : 'Inativo'}
+                          </span>
+                          <span className="text-xs text-slate-500">
+                            <strong className="text-slate-700">{linkedRequests}</strong> solicitação(ões)
+                            <span className="mx-1.5 text-slate-300">•</span>
+                            <strong className="text-slate-700">{linkedCollaborators}</strong> solicitante(s)
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditProject(proj)}
+                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Editar nome ou cor do badge"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Editar</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isLastActive}
+                            onClick={() => handleToggleProjectActive(proj)}
+                            title={
+                              isLastActive
+                                ? 'Pelo menos 1 projeto / operação deve permanecer ativo'
+                                : proj.active
+                                  ? 'Desativar (oculta de novas solicitações mantendo histórico)'
+                                  : 'Reativar projeto / operação'
+                            }
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                              proj.active
+                                ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200'
+                                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            }`}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                            <span>{proj.active ? 'Desativar' : 'Reativar'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isLastActive || linkedRequests > 0}
+                            onClick={() => handleDeleteProject(proj)}
+                            title={
+                              isLastActive
+                                ? 'Pelo menos 1 projeto / operação deve permanecer ativo'
+                                : linkedRequests > 0
+                                  ? `Possui ${linkedRequests} solicitação(ões) vinculada(s). Use "Desativar" para preservar o histórico.`
+                                  : 'Excluir projeto / operação permanentemente'
+                            }
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* TAB 3: SECTOR BREAKDOWN */}
       {activeTab === 'setores' && (
         <div className="space-y-5">
@@ -1622,8 +2101,9 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                     Projetos Autorizados para Compra <span className="text-rose-500">*</span>
                   </label>
                   <div className="grid grid-cols-2 gap-2 mt-1">
-                    {ALL_PROJECTS.map((proj) => {
+                    {Array.from(new Set([...activeProjectNames, ...(Array.isArray(formProjects) ? formProjects : [])])).map((proj) => {
                       const isChecked = Array.isArray(formProjects) && formProjects.includes(proj);
+                      const isInactive = !activeProjectNames.includes(proj);
                       return (
                         <button
                           key={proj}
@@ -1647,6 +2127,11 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                             {isChecked && <Check className="w-2.5 h-2.5" />}
                           </div>
                           <span className="truncate">{proj}</span>
+                          {isInactive && (
+                            <span className="text-[9px] px-1 py-0.2 rounded bg-slate-200 text-slate-600 shrink-0">
+                              Inativo
+                            </span>
+                          )}
                         </button>
                       );
                     })}

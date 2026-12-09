@@ -25,22 +25,42 @@ export const ALL_SECTORS: SectorType[] = [
   'Diretor'
 ];
 
-export type ProjectType = 
-  | 'Cielo'
-  | 'Claro'
-  | 'VIVO'
-  | 'TIM'
-  | 'Alloha'
-  | 'Manutenção/Engenharia';
+export type ProjectColorKey =
+  | 'sky'
+  | 'red'
+  | 'purple'
+  | 'blue'
+  | 'amber'
+  | 'emerald'
+  | 'indigo'
+  | 'teal'
+  | 'rose'
+  | 'orange'
+  | 'pink'
+  | 'cyan'
+  | 'slate';
 
-export const ALL_PROJECTS: ProjectType[] = [
-  'Cielo',
-  'Claro',
-  'VIVO',
-  'TIM',
-  'Alloha',
-  'Manutenção/Engenharia'
+export interface ProjectItem {
+  id: string;
+  name: string;
+  color: ProjectColorKey;
+  active: boolean;
+  createdAt: string;
+  createdBy?: string;
+}
+
+export type ProjectType = string;
+
+export const DEFAULT_PROJECTS: ProjectItem[] = [
+  { id: 'proj-cielo', name: 'Cielo', color: 'sky', active: true, createdAt: '2026-01-01T00:00:00.000Z', createdBy: 'Sistema' },
+  { id: 'proj-claro', name: 'Claro', color: 'red', active: true, createdAt: '2026-01-01T00:00:00.000Z', createdBy: 'Sistema' },
+  { id: 'proj-vivo', name: 'VIVO', color: 'purple', active: true, createdAt: '2026-01-01T00:00:00.000Z', createdBy: 'Sistema' },
+  { id: 'proj-tim', name: 'TIM', color: 'blue', active: true, createdAt: '2026-01-01T00:00:00.000Z', createdBy: 'Sistema' },
+  { id: 'proj-alloha', name: 'Alloha', color: 'amber', active: true, createdAt: '2026-01-01T00:00:00.000Z', createdBy: 'Sistema' },
+  { id: 'proj-manut-eng', name: 'Manutenção/Engenharia', color: 'emerald', active: true, createdAt: '2026-01-01T00:00:00.000Z', createdBy: 'Sistema' },
 ];
+
+export const ALL_PROJECTS: ProjectType[] = DEFAULT_PROJECTS.map(p => p.name);
 
 export type UserRole = 'gestor' | 'colaborador' | 'compras' | 'master' | 'aprovador';
 

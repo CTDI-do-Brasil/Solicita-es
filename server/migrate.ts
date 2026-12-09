@@ -74,12 +74,43 @@ export async function runAutoMigrations() {
       VALUES ('Fernando', false), ('Eduardo', false), ('Luiz', false)
       ON CONFLICT (approver_name) DO NOTHING;
 
+      -- Tabela de projetos / operações destino (gerenciável pelo DEV)
+      CREATE TABLE IF NOT EXISTS projects (
+        id VARCHAR(100) PRIMARY KEY,
+        name VARCHAR(120) NOT NULL UNIQUE,
+        color VARCHAR(30) NOT NULL DEFAULT 'indigo',
+        active BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_by VARCHAR(255)
+      );
+
       -- Tabela de controle de migrações automáticas
       CREATE TABLE IF NOT EXISTS app_migrations (
         id VARCHAR(100) PRIMARY KEY,
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+
+    // Carga inicial única dos projetos / operações padrão
+    const seedProjectsMigration = await pool.query(
+      "SELECT id FROM app_migrations WHERE id = 'seed_default_projects_v1'"
+    );
+    if (seedProjectsMigration.rows.length === 0) {
+      await pool.query(`
+        INSERT INTO projects (id, name, color, active, created_by)
+        VALUES
+          ('proj-cielo', 'Cielo', 'sky', true, 'Sistema'),
+          ('proj-claro', 'Claro', 'red', true, 'Sistema'),
+          ('proj-vivo', 'VIVO', 'purple', true, 'Sistema'),
+          ('proj-tim', 'TIM', 'blue', true, 'Sistema'),
+          ('proj-alloha', 'Alloha', 'amber', true, 'Sistema'),
+          ('proj-manut-eng', 'Manutenção/Engenharia', 'emerald', true, 'Sistema')
+        ON CONFLICT (name) DO NOTHING;
+      `);
+      await pool.query(
+        "INSERT INTO app_migrations (id) VALUES ('seed_default_projects_v1') ON CONFLICT (id) DO NOTHING;"
+      );
+    }
 
     // 1. Limpeza de todas as solicitações antigas/simuladas do sistema
     const clearRequestsMigration = await pool.query(

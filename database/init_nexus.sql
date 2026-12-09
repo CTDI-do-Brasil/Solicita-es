@@ -194,5 +194,18 @@ INSERT INTO approver_settings (approver_name, is_absent)
 VALUES ('Fernando', false), ('Eduardo', false), ('Luiz', false)
 ON CONFLICT (approver_name) DO NOTHING;
 
+-- ==============================================================================
+-- 12. TABELA DE PROJETOS / OPERAÇÕES DESTINO (CONTROLE DEV)
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS projects (
+    id VARCHAR(100) PRIMARY KEY,
+    name VARCHAR(120) NOT NULL UNIQUE,
+    color VARCHAR(30) NOT NULL DEFAULT 'indigo',
+    active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by VARCHAR(255)
+);
+
+
 
 

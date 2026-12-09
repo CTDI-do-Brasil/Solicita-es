@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, UserRole, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS, ApproverName, APPROVAL_CHAIN } from '../types';
+import { User, UserRole, SectorType, ALL_SECTORS, ProjectType, ApproverName, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
 import { getSectorColor, getProjectColor } from '../utils';
 import { 
@@ -84,10 +84,16 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
       return [];
     }
   });
+  const [activeProjects, setActiveProjects] = useState<ProjectType[]>(() =>
+    storage.getActiveProjectNames()
+  );
+  const defaultProject = activeProjects.includes('Manutenção/Engenharia')
+    ? 'Manutenção/Engenharia'
+    : activeProjects[0] || 'Manutenção/Engenharia';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [initialPassword, setInitialPassword] = useState('');
-  const [selectedProjects, setSelectedProjects] = useState<ProjectType[]>(['Manutenção/Engenharia']);
+  const [selectedProjects, setSelectedProjects] = useState<ProjectType[]>([defaultProject]);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -112,8 +118,17 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
         console.error('Erro ao atualizar lista de usuários:', err);
       }
     };
+    const handleProjectsUpdate = () => {
+      try {
+        setActiveProjects(storage.getActiveProjectNames());
+      } catch {}
+    };
     window.addEventListener('storage-users-updated', handleStorageUpdate);
-    return () => window.removeEventListener('storage-users-updated', handleStorageUpdate);
+    window.addEventListener('storage-projects-updated', handleProjectsUpdate);
+    return () => {
+      window.removeEventListener('storage-users-updated', handleStorageUpdate);
+      window.removeEventListener('storage-projects-updated', handleProjectsUpdate);
+    };
   }, []);
 
   const activeSector: SectorType = isMaster ? selectedSector : managerSector;
@@ -205,7 +220,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
           sector: selectedSector,
           position: defaultPosition,
           password: chosenPassword,
-          allowedProjects: requiresProjects ? selectedProjects : [...ALL_PROJECTS],
+          allowedProjects: requiresProjects ? selectedProjects : [...activeProjects],
           isApprover: resolvedIsApprover,
           approverLevel: resolvedIsApprover && approverLevel ? approverLevel : undefined,
         });
@@ -223,7 +238,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
       setName('');
       setEmail('');
       setInitialPassword('');
-      setSelectedProjects(['Manutenção/Engenharia']);
+      setSelectedProjects([defaultProject]);
       setAlsoApprover(false);
       setApproverLevel('');
 
@@ -640,7 +655,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setSelectedProjects([...ALL_PROJECTS])}
+                      onClick={() => setSelectedProjects([...activeProjects])}
                       className="text-[11px] text-indigo-600 hover:text-indigo-800 font-medium cursor-pointer"
                     >
                       Marcar Todos
@@ -660,7 +675,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                 </p>
                 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {ALL_PROJECTS.map((proj) => {
+                  {activeProjects.map((proj) => {
                     const isSelected = Array.isArray(selectedProjects) && selectedProjects.includes(proj);
                     const color = getProjectColor(proj);
                     return (
@@ -1099,8 +1114,9 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
               </p>
 
               <div className="space-y-2">
-                {ALL_PROJECTS.map((proj) => {
+                {Array.from(new Set([...activeProjects, ...userProjectsToEdit])).map((proj) => {
                   const isChecked = userProjectsToEdit.includes(proj);
+                  const isInactive = !activeProjects.includes(proj);
                   const color = getProjectColor(proj);
                   return (
                     <button
@@ -1126,6 +1142,11 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                           {isChecked && <Check className="w-3 h-3" />}
                         </div>
                         <span>{proj}</span>
+                        {isInactive && (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-200 text-slate-600 font-semibold">
+                            Inativo
+                          </span>
+                        )}
                       </div>
                       <span className={`w-2.5 h-2.5 rounded-full ${color.dot}`} />
                     </button>

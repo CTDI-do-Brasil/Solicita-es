@@ -1,7 +1,7 @@
-import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, APPROVAL_CHAIN, ApproverAbsenceConfig, ApproverStepState, ProductQuote, RequestItem, InvoiceAttachment } from './types';
+import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType, ProjectItem, ProjectColorKey, DEFAULT_PROJECTS, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, APPROVAL_CHAIN, ApproverAbsenceConfig, ApproverStepState, ProductQuote, RequestItem, InvoiceAttachment } from './types';
 import { INITIAL_USERS, INITIAL_REQUESTS, MASTER_USER, DEMO_USERS, DEMO_REQUESTS } from './mockData';
 import { api } from './services/api';
-import { isLocalEnvironment, hasFirstActiveApproverDecided } from './utils';
+import { isLocalEnvironment, hasFirstActiveApproverDecided, syncProjectColorRegistry, pickAutoProjectColor } from './utils';
 
 const USERS_STORAGE_KEY = 'compras_app_users_v2';
 const USERS_CLEARED_KEY = 'compras_app_users_cleared_v1';
@@ -10,6 +10,7 @@ const REQUESTS_CLEARED_KEY = 'compras_app_requests_cleared_v1';
 const CURRENT_USER_KEY = 'compras_app_current_user_v2';
 const VERSIONS_STORAGE_KEY = 'compras_app_versions_v2';
 const APPROVER_ABSENCE_KEY = 'compras_app_approver_absence_v1';
+const PROJECTS_STORAGE_KEY = 'compras_app_projects_v1';
 
 const getDefaultApproverAbsenceConfig = (): ApproverAbsenceConfig => ({
   Fernando: { absent: false },
@@ -74,8 +75,34 @@ function applyAutoSkipAndAdvance(
   return { completed: true };
 }
 
-// Rastreia exclusões de usuários em andamento para evitar que o polling de sincronização restaure antes do DELETE concluir
+// Rastreia exclusões de usuários e projetos em andamento para evitar que o polling de sincronização restaure antes do DELETE concluir
 const pendingDeletedUserIds = new Set<string>();
+const pendingDeletedProjectIds = new Set<string>();
+
+function readStoredProjects(): ProjectItem[] {
+  try {
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem(PROJECTS_STORAGE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          syncProjectColorRegistry(parsed);
+          return parsed;
+        }
+      }
+    }
+  } catch {
+    // fallback to defaults
+  }
+  const defaults = DEFAULT_PROJECTS.map(p => ({ ...p }));
+  syncProjectColorRegistry(defaults);
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(defaults));
+    }
+  } catch {}
+  return defaults;
+}
 
 // Limpeza de caches legados com dados de simulação
 if (typeof window !== 'undefined') {
@@ -187,7 +214,12 @@ export function normalizeAllowedProjects(raw: any, role?: string): ProjectType[]
   }
 
   // Fallback default
-  return role === 'colaborador' ? ['Manutenção/Engenharia'] : [...ALL_PROJECTS];
+  const activeProjects = readStoredProjects().filter(p => p.active).map(p => p.name);
+  const fallbackList = activeProjects.length > 0 ? activeProjects : [...ALL_PROJECTS];
+  const defaultSingle = fallbackList.includes('Manutenção/Engenharia')
+    ? 'Manutenção/Engenharia'
+    : fallbackList[0];
+  return role === 'colaborador' ? [defaultSingle] : [...fallbackList];
 }
 
 /**
@@ -202,6 +234,241 @@ export function canSendDirectToPurchasing(user?: User | null): boolean {
 }
 
 export const storage = {
+  getProjects(): ProjectItem[] {
+    return readStoredProjects();
+  },
+
+  getActiveProjects(): ProjectItem[] {
+    return readStoredProjects().filter(p => p.active);
+  },
+
+  getActiveProjectNames(): ProjectType[] {
+    const active = readStoredProjects().filter(p => p.active).map(p => p.name);
+    return active.length > 0 ? active : [...ALL_PROJECTS];
+  },
+
+  getAllProjectNames(): ProjectType[] {
+    const known = new Set<string>();
+    for (const p of readStoredProjects()) {
+      if (p?.name) known.add(p.name);
+    }
+    for (const r of this.getAllRequests()) {
+      if (r?.project) known.add(r.project);
+    }
+    return known.size > 0 ? Array.from(known) : [...ALL_PROJECTS];
+  },
+
+  saveProjects(projects: ProjectItem[]) {
+    try {
+      const cleaned = (projects || []).filter(p => p && p.name);
+      syncProjectColorRegistry(cleaned);
+      localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(cleaned));
+      window.dispatchEvent(new Event('storage-projects-updated'));
+    } catch (e) {
+      console.error('Failed to save projects', e);
+    }
+  },
+
+  async createProject(
+    name: string,
+    color?: ProjectColorKey | 'auto',
+    actor?: User
+  ): Promise<{ ok: boolean; project?: ProjectItem; error?: string }> {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      return { ok: false, error: 'Informe o nome do projeto / operação.' };
+    }
+    if (trimmed.length > 100) {
+      return { ok: false, error: 'O nome deve ter no máximo 100 caracteres.' };
+    }
+
+    const current = this.getProjects();
+    const duplicate = current.find(p => p.name.trim().toLowerCase() === trimmed.toLowerCase());
+    if (duplicate) {
+      return {
+        ok: false,
+        error: `Já existe um projeto / operação cadastrado como "${duplicate.name}".`,
+      };
+    }
+
+    const chosenColor: ProjectColorKey =
+      !color || color === 'auto'
+        ? pickAutoProjectColor(current.map(p => p.color))
+        : color;
+
+    const newProject: ProjectItem = {
+      id: `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: trimmed,
+      color: chosenColor,
+      active: true,
+      createdAt: new Date().toISOString(),
+      createdBy: actor?.name || 'Desenvolvedor Master',
+    };
+
+    const nextList = [...current, newProject];
+    this.saveProjects(nextList);
+
+    const apiRes = await api.createProject(newProject);
+    if (apiRes.ok && apiRes.project) {
+      const synced = this.getProjects().map(p => (p.id === newProject.id ? apiRes.project! : p));
+      this.saveProjects(synced);
+      return { ok: true, project: apiRes.project };
+    }
+    if (apiRes.error) {
+      // Rollback em caso de rejeição explícita do servidor (ex.: duplicado no banco)
+      this.saveProjects(current);
+      return { ok: false, error: apiRes.error };
+    }
+
+    // Modo offline/local: mantém criado localmente
+    return { ok: true, project: newProject };
+  },
+
+  async updateProject(
+    projectId: string,
+    updates: Partial<Pick<ProjectItem, 'name' | 'color' | 'active'>>
+  ): Promise<{ ok: boolean; project?: ProjectItem; error?: string }> {
+    const current = this.getProjects();
+    const idx = current.findIndex(p => p.id === projectId);
+    if (idx === -1) {
+      return { ok: false, error: 'Projeto / operação não encontrado.' };
+    }
+
+    const target = current[idx];
+    const nextName =
+      typeof updates.name === 'string' && updates.name.trim()
+        ? updates.name.trim()
+        : target.name;
+
+    if (nextName.length > 100) {
+      return { ok: false, error: 'O nome deve ter no máximo 100 caracteres.' };
+    }
+
+    if (nextName.toLowerCase() !== target.name.toLowerCase()) {
+      const duplicate = current.find(
+        p => p.id !== projectId && p.name.trim().toLowerCase() === nextName.toLowerCase()
+      );
+      if (duplicate) {
+        return {
+          ok: false,
+          error: `Já existe um projeto / operação cadastrado como "${duplicate.name}".`,
+        };
+      }
+    }
+
+    const nextActive = typeof updates.active === 'boolean' ? updates.active : target.active;
+    if (target.active && !nextActive) {
+      const activeCount = current.filter(p => p.active).length;
+      if (activeCount <= 1) {
+        return {
+          ok: false,
+          error: 'Pelo menos 1 projeto / operação deve permanecer ativo no sistema.',
+        };
+      }
+    }
+
+    const updatedItem: ProjectItem = {
+      ...target,
+      name: nextName,
+      color: updates.color || target.color,
+      active: nextActive,
+    };
+
+    const nextList = [...current];
+    nextList[idx] = updatedItem;
+    this.saveProjects(nextList);
+
+    // Se renomeou, atualizar cache local de solicitações e usuários para manter consistência imediata
+    if (nextName !== target.name) {
+      const allReqs = this.getAllRequests();
+      let reqChanged = false;
+      const updatedReqs = allReqs.map(r => {
+        if (r.project === target.name) {
+          reqChanged = true;
+          return { ...r, project: nextName };
+        }
+        return r;
+      });
+      if (reqChanged) {
+        this.saveRequests(updatedReqs);
+      }
+
+      const allUsers = this.getUsers();
+      let usersChanged = false;
+      const updatedUsers = allUsers.map(u => {
+        if (Array.isArray(u.allowedProjects) && u.allowedProjects.includes(target.name)) {
+          usersChanged = true;
+          return {
+            ...u,
+            allowedProjects: u.allowedProjects.map(p => (p === target.name ? nextName : p)),
+          };
+        }
+        return u;
+      });
+      if (usersChanged) {
+        this.saveUsers(updatedUsers);
+      }
+    }
+
+    const apiRes = await api.updateProject(projectId, {
+      name: updatedItem.name,
+      color: updatedItem.color,
+      active: updatedItem.active,
+    });
+    if (apiRes.error) {
+      this.saveProjects(current);
+      return { ok: false, error: apiRes.error };
+    }
+    if (apiRes.ok && apiRes.project) {
+      const synced = this.getProjects().map(p => (p.id === projectId ? apiRes.project! : p));
+      this.saveProjects(synced);
+      return { ok: true, project: apiRes.project };
+    }
+
+    return { ok: true, project: updatedItem };
+  },
+
+  async deleteProject(projectId: string): Promise<{ ok: boolean; error?: string }> {
+    const current = this.getProjects();
+    const target = current.find(p => p.id === projectId);
+    if (!target) {
+      return { ok: false, error: 'Projeto / operação não encontrado.' };
+    }
+
+    if (target.active) {
+      const activeCount = current.filter(p => p.active).length;
+      if (activeCount <= 1) {
+        return {
+          ok: false,
+          error: 'Pelo menos 1 projeto / operação deve permanecer ativo no sistema.',
+        };
+      }
+    }
+
+    const linkedRequestsCount = this.getAllRequests().filter(r => r.project === target.name).length;
+    if (linkedRequestsCount > 0) {
+      return {
+        ok: false,
+        error: `Este projeto possui ${linkedRequestsCount} solicitação(ões) vinculada(s). Use a opção "Desativar" para ocultá-lo de novas solicitações sem perder o histórico.`,
+      };
+    }
+
+    pendingDeletedProjectIds.add(projectId);
+    const nextList = current.filter(p => p.id !== projectId);
+    this.saveProjects(nextList);
+
+    try {
+      const apiRes = await api.deleteProject(projectId);
+      if (apiRes.error) {
+        this.saveProjects(current);
+        return { ok: false, error: apiRes.error };
+      }
+      return { ok: true };
+    } finally {
+      pendingDeletedProjectIds.delete(projectId);
+    }
+  },
+
   getUsers(): User[] {
     const wasCleared = (() => {
       try {
@@ -2070,14 +2337,26 @@ export const storage = {
 
   async syncWithBackend(): Promise<boolean> {
     try {
-      const [remoteRequests, remoteUsers, remoteVersions, remoteApproverSettings] = await Promise.all([
+      const [remoteRequests, remoteUsers, remoteVersions, remoteApproverSettings, remoteProjects] = await Promise.all([
         api.getRequests(),
         api.getUsers(),
         api.getVersions(),
         api.getApproverSettings(),
+        api.getProjects(),
       ]);
 
       let hasChanges = false;
+      if (remoteProjects && Array.isArray(remoteProjects) && remoteProjects.length > 0) {
+        const filteredRemoteProjects = remoteProjects.filter(
+          p => p && !pendingDeletedProjectIds.has(p.id)
+        );
+        const currentProjectsRaw = localStorage.getItem(PROJECTS_STORAGE_KEY);
+        const nextProjectsRaw = JSON.stringify(filteredRemoteProjects);
+        if (currentProjectsRaw !== nextProjectsRaw) {
+          this.saveProjects(filteredRemoteProjects);
+          hasChanges = true;
+        }
+      }
       if (remoteApproverSettings) {
         const currentSettingsRaw = localStorage.getItem(APPROVER_ABSENCE_KEY);
         const nextSettingsRaw = JSON.stringify(remoteApproverSettings);

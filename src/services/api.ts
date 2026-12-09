@@ -1,4 +1,4 @@
-import { User, PurchaseRequest, AppVersionRelease, VersionReviewer, InvoiceAttachment, ApproverAbsenceConfig } from '../types';
+import { User, PurchaseRequest, AppVersionRelease, VersionReviewer, InvoiceAttachment, ApproverAbsenceConfig, ProjectItem } from '../types';
 
 const API_BASE = '/api';
 
@@ -225,6 +225,66 @@ export const api = {
       return await res.json();
     } catch {
       return null;
+    }
+  },
+
+  // Projetos / Operações Destino (DEV)
+  async getProjects(): Promise<ProjectItem[] | null> {
+    try {
+      const res = await fetch(`${API_BASE}/projects`);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
+
+  async createProject(project: Partial<ProjectItem>): Promise<{ ok: boolean; project?: ProjectItem; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/projects`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(project),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Erro ao criar projeto/operação.' };
+      }
+      return { ok: true, project: data };
+    } catch {
+      return { ok: false };
+    }
+  },
+
+  async updateProject(id: string, updates: Partial<ProjectItem>): Promise<{ ok: boolean; project?: ProjectItem; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Erro ao atualizar projeto/operação.' };
+      }
+      return { ok: true, project: data };
+    } catch {
+      return { ok: false };
+    }
+  },
+
+  async deleteProject(id: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Erro ao excluir projeto/operação.' };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false };
     }
   }
 };

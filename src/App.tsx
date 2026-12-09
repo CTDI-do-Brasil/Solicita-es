@@ -4,7 +4,6 @@ import {
   PurchaseRequest,
   SectorType,
   ALL_SECTORS,
-  ALL_PROJECTS,
   ApproverName,
   APPROVAL_CHAIN,
 } from './types';
@@ -120,16 +119,22 @@ export default function App() {
       setRequestsVersion(v => v + 1);
     };
 
+    const handleProjectsUpdate = () => {
+      setRequestsVersion(v => v + 1);
+    };
+
     window.addEventListener('storage-requests-updated', handleRequestsUpdate);
     window.addEventListener('storage-users-updated', handleUsersUpdate);
     window.addEventListener('storage-auth-updated', handleAuthUpdate);
     window.addEventListener('storage-approver-settings-updated', handleApproverSettingsUpdate);
+    window.addEventListener('storage-projects-updated', handleProjectsUpdate);
 
     return () => {
       window.removeEventListener('storage-requests-updated', handleRequestsUpdate);
       window.removeEventListener('storage-users-updated', handleUsersUpdate);
       window.removeEventListener('storage-auth-updated', handleAuthUpdate);
       window.removeEventListener('storage-approver-settings-updated', handleApproverSettingsUpdate);
+      window.removeEventListener('storage-projects-updated', handleProjectsUpdate);
     };
   }, []);
 
@@ -308,6 +313,8 @@ export default function App() {
       return fresh || impersonatedUser;
     }
 
+    const activeProjects = storage.getActiveProjectNames();
+
     if (masterViewMode === 'setor') {
       if (simulatedSectorRole === 'colaborador') {
         return {
@@ -317,7 +324,7 @@ export default function App() {
           role: 'colaborador',
           sector: simulatedSector,
           position: `Solicitante Simulado • ${simulatedSector}`,
-          allowedProjects: [...ALL_PROJECTS],
+          allowedProjects: [...activeProjects],
         };
       }
       return {
@@ -325,7 +332,7 @@ export default function App() {
         role: 'gestor',
         sector: simulatedSector,
         position: `Gestor Simulado • ${simulatedSector}`,
-        allowedProjects: [...ALL_PROJECTS],
+        allowedProjects: [...activeProjects],
       };
     }
 
@@ -338,7 +345,7 @@ export default function App() {
           simulatedPurchasingRole === 'gestor'
             ? 'Gestor de Compras (Simulado)'
             : 'Comprador Corporativo (Simulado)',
-        allowedProjects: [...ALL_PROJECTS],
+        allowedProjects: [...activeProjects],
       };
     }
 
@@ -360,7 +367,7 @@ export default function App() {
         role: 'aprovador',
         sector: meta.sector,
         position: meta.position,
-        allowedProjects: [...ALL_PROJECTS],
+        allowedProjects: [...activeProjects],
         createdAt: currentUser.createdAt,
       };
     }
@@ -375,6 +382,7 @@ export default function App() {
     simulatedSectorRole,
     simulatedPurchasingRole,
     simulatedApprover,
+    requestsVersion,
   ]);
 
   const sectorRegisteredUsers = useMemo(() => {
