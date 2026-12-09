@@ -95,7 +95,6 @@ export const RequestModal: React.FC<RequestModalProps> = ({
 
   const handleAddItem = () => {
     setItems(prev => [
-      ...prev,
       {
         id: `item-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
         name: '',
@@ -103,7 +102,8 @@ export const RequestModal: React.FC<RequestModalProps> = ({
         quantity: 1,
         unit: 'unidades',
         linkUrl: '',
-      }
+      },
+      ...prev,
     ]);
   };
 
@@ -136,18 +136,20 @@ export const RequestModal: React.FC<RequestModalProps> = ({
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
+      const itemNumber = items.length - i;
       if (!it.name.trim()) {
-        setError(`Por favor, informe o nome do Item #${i + 1}.`);
+        setError(`Por favor, informe o nome do Item #${itemNumber}.`);
         return;
       }
       const q = Number(it.quantity);
       if (isNaN(q) || q <= 0) {
-        setError(`Informe uma quantidade válida maior que zero para o Item #${i + 1}.`);
+        setError(`Informe uma quantidade válida maior que zero para o Item #${itemNumber}.`);
         return;
       }
     }
 
-    const processedItems: RequestItem[] = items.map((it, idx) => {
+    const orderedItems = [...items].reverse();
+    const processedItems: RequestItem[] = orderedItems.map((it, idx) => {
       let finalLink = it.linkUrl.trim();
       if (finalLink && !finalLink.startsWith('http://') && !finalLink.startsWith('https://')) {
         finalLink = 'https://' + finalLink;
@@ -412,9 +414,9 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                     <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                       <span className="w-5 h-5 rounded-full bg-slate-800 text-white flex items-center justify-center text-[10px] font-bold">
-                        {index + 1}
+                        {items.length - index}
                       </span>
-                      Item #{index + 1}
+                      Item #{items.length - index}
                     </span>
                     {items.length > 1 && (
                       <button
