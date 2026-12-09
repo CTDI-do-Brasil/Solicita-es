@@ -140,10 +140,6 @@ export const RequestModal: React.FC<RequestModalProps> = ({
         setError(`Por favor, informe o nome do Item #${i + 1}.`);
         return;
       }
-      if (!it.description.trim()) {
-        setError(`Por favor, detalhe a descrição do Item #${i + 1}.`);
-        return;
-      }
       const q = Number(it.quantity);
       if (isNaN(q) || q <= 0) {
         setError(`Informe uma quantidade válida maior que zero para o Item #${i + 1}.`);
@@ -172,7 +168,12 @@ export const RequestModal: React.FC<RequestModalProps> = ({
 
     const primaryDesc = processedItems.length === 1
       ? processedItems[0].description
-      : processedItems.map((it, i) => `${i + 1}. ${it.name} (${it.quantity} ${it.unit}): ${it.description}`).join('\n');
+      : processedItems
+          .map((it, i) => {
+            const base = `${i + 1}. ${it.name} (${it.quantity} ${it.unit})`;
+            return it.description ? `${base}: ${it.description}` : base;
+          })
+          .join('\n');
 
     const totalQuantity = processedItems.reduce((acc, it) => acc + it.quantity, 0);
     const primaryUnit = processedItems.length === 1 ? processedItems[0].unit : 'itens';
@@ -446,10 +447,9 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                   {/* Descrição Detalhada */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                      Descrição Detalhada do Item <span className="text-rose-500">*</span>
+                      Descrição Detalhada do Item (Opcional)
                     </label>
                     <textarea
-                      required
                       rows={2}
                       value={item.description}
                       onChange={(e) => handleItemChange(index, 'description', e.target.value)}

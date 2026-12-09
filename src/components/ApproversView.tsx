@@ -1174,7 +1174,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                         <div className="divide-y divide-slate-100">
                           {req.items.map((item, idx) => (
                             <div key={idx} className="px-3 py-2 flex items-center justify-between text-slate-700">
-                              <span className="font-medium truncate mr-2">{item.description}</span>
+                              <span className="font-medium truncate mr-2">{item.description || item.name}</span>
                               <span className="shrink-0 font-mono text-slate-500">{item.quantity} {item.unit}</span>
                             </div>
                           ))}
@@ -1389,9 +1389,11 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
                         {req.title}
                       </h3>
-                      <p className="text-xs text-slate-600 leading-relaxed">
-                        {req.description}
-                      </p>
+                      {req.description && (
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          {req.description}
+                        </p>
+                      )}
                       <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2 mt-2">
                         <strong className="text-slate-800">Justificativa da compra:</strong> {req.reason}
                       </div>

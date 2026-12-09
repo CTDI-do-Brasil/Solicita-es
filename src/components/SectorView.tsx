@@ -139,7 +139,7 @@ export const SectorView: React.FC<SectorViewProps> = ({
           r.code.toLowerCase().includes(q) ||
           r.requesterName.toLowerCase().includes(q) ||
           (r.project && r.project.toLowerCase().includes(q)) ||
-          r.description.toLowerCase().includes(q) ||
+          (r.description || '').toLowerCase().includes(q) ||
           (r.purchaseOrderNumber && r.purchaseOrderNumber.toLowerCase().includes(q))
       );
     }
@@ -680,9 +680,11 @@ export const SectorView: React.FC<SectorViewProps> = ({
                           {req.title}
                         </h3>
 
-                        <p className="text-xs text-slate-600 line-clamp-2">
-                          {req.description}
-                        </p>
+                        {req.description && (
+                          <p className="text-xs text-slate-600 line-clamp-2">
+                            {req.description}
+                          </p>
+                        )}
 
                         <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-500">
                           <span>

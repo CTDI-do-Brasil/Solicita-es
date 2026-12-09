@@ -222,7 +222,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
           r.sector.toLowerCase().includes(q) ||
           (r.project && r.project.toLowerCase().includes(q)) ||
           r.requesterName.toLowerCase().includes(q) ||
-          r.description.toLowerCase().includes(q) ||
+          (r.description || '').toLowerCase().includes(q) ||
           (r.supplier && r.supplier.toLowerCase().includes(q)) ||
           (r.purchaseOrderNumber && r.purchaseOrderNumber.toLowerCase().includes(q))
       );
@@ -832,9 +832,11 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                           </h3>
                         </div>
 
-                        <p className="text-xs text-slate-600 line-clamp-2">
-                          {req.description}
-                        </p>
+                        {req.description && (
+                          <p className="text-xs text-slate-600 line-clamp-2">
+                            {req.description}
+                          </p>
+                        )}
 
                         {/* Callout de Liberação para Compra após Aprovação */}
                         {releaseInfo.isReleased && req.purchaseStatus !== 'compra_realizada' && req.purchaseStatus !== 'entregue' && (
