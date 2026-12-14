@@ -715,9 +715,6 @@ export const SectorView: React.FC<SectorViewProps> = ({
                               <span className="text-lg font-extrabold text-emerald-800 tracking-tight">
                                 {formatCurrency(req.totalPrice)}
                               </span>
-                              <span className="block text-[10px] text-emerald-700 font-medium">
-                                ✓ Faturado por Compras
-                              </span>
                             </div>
                           ) : (
                             <div className={`text-xs px-2.5 py-1 rounded border flex items-center gap-1.5 ${latestStatus.badgeClass}`}>
