@@ -17,6 +17,7 @@ import {
   Search,
 } from 'lucide-react';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { DevPasswordConfirmModal, DevPasswordConfirmRequest } from './DevPasswordConfirmModal';
 import { NotificationCenter } from './NotificationCenter';
 
 export type MasterViewMode = 'console' | 'compras' | 'setor' | 'aprovadores' | 'impersonate';
@@ -69,6 +70,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [showSwitchDropdown, setShowSwitchDropdown] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [devConfirmRequest, setDevConfirmRequest] = useState<DevPasswordConfirmRequest | null>(null);
   const [simDropdownTab, setSimDropdownTab] = useState<'setores' | 'usuarios'>('setores');
   const [simUserSearch, setSimUserSearch] = useState('');
 
@@ -163,10 +165,18 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [users, simUserSearch]);
 
   const handleResetData = () => {
-    if (confirm('Deseja restaurar os dados originais de demonstração com pedidos e setores de exemplo?')) {
-      storage.resetData();
-      window.location.reload();
-    }
+    setShowSwitchDropdown(false);
+    setDevConfirmRequest({
+      title: 'Restaurar Dados de Exemplo',
+      description:
+        'Esta ação apagará os dados atuais locais e restaurará os dados originais de demonstração (pedidos e setores de exemplo).',
+      itemLabel: 'Restaurar dados iniciais de demonstração',
+      confirmButtonLabel: 'Restaurar Dados',
+      onConfirm: () => {
+        storage.resetData();
+        window.location.reload();
+      },
+    });
   };
 
   return (
@@ -1212,6 +1222,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         currentUser={currentUser}
         isOpen={showPasswordModal}
         onClose={() => setShowPasswordModal(false)}
+      />
+
+      {/* Modal de Confirmação por Senha (DEV) */}
+      <DevPasswordConfirmModal
+        currentUser={currentUser}
+        request={devConfirmRequest}
+        onClose={() => setDevConfirmRequest(null)}
       />
     </header>
   );

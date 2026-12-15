@@ -55,6 +55,7 @@ import {
 } from 'lucide-react';
 import { VersionControlPanel } from './VersionControlPanel';
 import { ApproversView } from './ApproversView';
+import { DevPasswordConfirmModal, DevPasswordConfirmRequest } from './DevPasswordConfirmModal';
 import { playNotificationSound, sendDesktopNotification } from './NotificationCenter';
 
 interface MasterDeveloperViewProps {
@@ -108,6 +109,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   const [formIsApprover, setFormIsApprover] = useState(false);
   const [formApproverLevel, setFormApproverLevel] = useState<ApproverName | ''>('');
   const [userFormError, setUserFormError] = useState('');
+  const [devConfirmRequest, setDevConfirmRequest] = useState<DevPasswordConfirmRequest | null>(null);
 
   // Request Management State
   const [reqSearch, setReqSearch] = useState('');
@@ -260,22 +262,27 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     });
   };
 
-  const handleDeleteProject = async (proj: ProjectItem) => {
+  const handleDeleteProject = (proj: ProjectItem) => {
     setProjectFeedback(null);
-    if (!confirm(`Excluir permanentemente o projeto / operação "${proj.name}"?`)) {
-      return;
-    }
-    const res = await storage.deleteProject(proj.id);
-    if (!res.ok) {
-      setProjectFeedback({ type: 'error', message: res.error || 'Não foi possível excluir o projeto.' });
-      return;
-    }
-    if (editingProjectId === proj.id) {
-      setEditingProjectId(null);
-    }
-    setProjectFeedback({
-      type: 'success',
-      message: `Projeto / operação "${proj.name}" excluído permanentemente.`,
+    setDevConfirmRequest({
+      title: 'Excluir Projeto / Operação',
+      description: 'Você está prestes a excluir permanentemente este projeto / operação do sistema.',
+      itemLabel: proj.name,
+      confirmButtonLabel: 'Excluir Projeto',
+      onConfirm: async () => {
+        const res = await storage.deleteProject(proj.id);
+        if (!res.ok) {
+          setProjectFeedback({ type: 'error', message: res.error || 'Não foi possível excluir o projeto.' });
+          return;
+        }
+        if (editingProjectId === proj.id) {
+          setEditingProjectId(null);
+        }
+        setProjectFeedback({
+          type: 'success',
+          message: `Projeto / operação "${proj.name}" excluído permanentemente.`,
+        });
+      },
     });
   };
 
@@ -431,28 +438,47 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   };
 
   // Delete User
-  const handleDeleteUser = async (user: User) => {
+  const handleDeleteUser = (user: User) => {
     if (user.id === currentUser.id) {
       alert('Você não pode excluir seu próprio usuário Master enquanto estiver logado nele.');
       return;
     }
-    if (confirm(`Tem certeza que deseja excluir o usuário "${user.name}" (${user.sector})?`)) {
-      await storage.deleteUser(user.id);
-    }
+    setDevConfirmRequest({
+      title: 'Excluir Usuário',
+      description: 'Você está prestes a excluir permanentemente este usuário do sistema e do banco de dados.',
+      itemLabel: `${user.name} (${user.email} • ${user.sector})`,
+      confirmButtonLabel: 'Excluir Usuário',
+      onConfirm: async () => {
+        await storage.deleteUser(user.id);
+      },
+    });
   };
 
   // Delete Request
   const handleDeleteRequest = (req: PurchaseRequest) => {
-    if (confirm(`Excluir permanentemente a solicitação ${req.code} ("${req.title}")?`)) {
-      storage.deleteRequest(req.id);
-    }
+    setDevConfirmRequest({
+      title: 'Excluir Solicitação',
+      description: 'Você está prestes a excluir permanentemente esta solicitação do sistema e do banco de dados.',
+      itemLabel: `${req.code} — ${req.title} (${req.sector})`,
+      confirmButtonLabel: 'Excluir Solicitação',
+      onConfirm: () => {
+        storage.deleteRequest(req.id);
+      },
+    });
   };
 
   // Limpar todas as solicitações do sistema
-  const handleClearAllRequests = async () => {
-    if (confirm('ATENÇÃO: Deseja realmente excluir permanentemente TODAS as solicitações do sistema e do banco de dados? Esta ação não pode ser desfeita.')) {
-      await storage.clearAllRequests();
-    }
+  const handleClearAllRequests = () => {
+    setDevConfirmRequest({
+      title: 'Excluir Todas as Solicitações',
+      description:
+        'Você está prestes a excluir permanentemente TODAS as solicitações cadastradas no sistema e no banco de dados.',
+      itemLabel: `${allRequests.length} solicitação(ões) no total`,
+      confirmButtonLabel: 'Excluir Todas',
+      onConfirm: async () => {
+        await storage.clearAllRequests();
+      },
+    });
   };
 
   // Export JSON
@@ -1841,10 +1867,17 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               </p>
               <button
                 onClick={() => {
-                  if (confirm('Deseja restaurar todos os dados para o padrão inicial?')) {
-                    storage.resetData();
-                    window.location.reload();
-                  }
+                  setDevConfirmRequest({
+                    title: 'Restaurar Dados de Fábrica',
+                    description:
+                      'Esta ação apagará os dados locais atuais e restaurará os dados iniciais de demonstração.',
+                    itemLabel: 'Restaurar dados para o padrão inicial',
+                    confirmButtonLabel: 'Restaurar Dados',
+                    onConfirm: () => {
+                      storage.resetData();
+                      window.location.reload();
+                    },
+                  });
                 }}
                 className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
@@ -2167,6 +2200,13 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Modal: Confirmação com Senha do DEV para Exclusões */}
+      <DevPasswordConfirmModal
+        currentUser={currentUser}
+        request={devConfirmRequest}
+        onClose={() => setDevConfirmRequest(null)}
+      />
 
     </div>
   );

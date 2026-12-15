@@ -19,6 +19,7 @@ import { PurchasingActionModal } from './components/PurchasingActionModal';
 import { OrderDetailsModal } from './components/OrderDetailsModal';
 import { ApproversView } from './components/ApproversView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { DevPasswordConfirmModal, DevPasswordConfirmRequest } from './components/DevPasswordConfirmModal';
 import { sendDesktopNotification, playNotificationSound, pushSystemNotification } from './components/NotificationCenter';
 import { getRequestPurchaseReleaseInfo, getApproverFromUser, getSectorColor, isUserApprover } from './utils';
 import {
@@ -84,6 +85,7 @@ export default function App() {
   const [showUserModal, setShowUserModal] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<PurchaseRequest | null>(null);
   const [purchasingEditRequest, setPurchasingEditRequest] = useState<PurchaseRequest | null>(null);
+  const [devConfirmRequest, setDevConfirmRequest] = useState<DevPasswordConfirmRequest | null>(null);
 
   // Synchronize storage events
   useEffect(() => {
@@ -453,41 +455,51 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [impersonatedApproverName, requestsVersion]);
 
-  const handleClearAllRequests = async () => {
+  const handleClearAllRequests = () => {
     if (totalRequestsCount === 0) return;
-    if (
-      confirm(
-        `ATENÇÃO (Modo DEV): Deseja apagar permanentemente TODAS as ${totalRequestsCount} solicitações do sistema e do banco de dados?`
-      )
-    ) {
-      await storage.clearAllRequests();
-      setSelectedRequest(null);
-      setPurchasingEditRequest(null);
-      setRequestsVersion(v => v + 1);
-    }
+    setDevConfirmRequest({
+      title: 'Apagar Todas as Solicitações',
+      description: `Você está prestes a apagar permanentemente todas as ${totalRequestsCount} solicitação(ões) do sistema e do banco de dados.`,
+      itemLabel: `${totalRequestsCount} solicitação(ões) de todos os setores`,
+      confirmButtonLabel: 'Apagar Todas',
+      onConfirm: async () => {
+        await storage.clearAllRequests();
+        setSelectedRequest(null);
+        setPurchasingEditRequest(null);
+        setRequestsVersion(v => v + 1);
+      },
+    });
   };
 
-  const handleClearSectorRequests = async () => {
+  const handleClearSectorRequests = () => {
     if (sectorRequestsCount === 0) return;
-    if (
-      confirm(
-        `Modo DEV: Deseja apagar as ${sectorRequestsCount} solicitação(ões) do setor de ${simulatedSector}?`
-      )
-    ) {
-      await storage.clearRequestsBySector(simulatedSector);
-      setSelectedRequest(null);
-      setPurchasingEditRequest(null);
-      setRequestsVersion(v => v + 1);
-    }
+    setDevConfirmRequest({
+      title: `Apagar Solicitações de ${simulatedSector}`,
+      description: `Você está prestes a apagar permanentemente todas as ${sectorRequestsCount} solicitação(ões) do setor de ${simulatedSector}.`,
+      itemLabel: `Setor ${simulatedSector} • ${sectorRequestsCount} solicitação(ões)`,
+      confirmButtonLabel: 'Apagar Setor',
+      onConfirm: async () => {
+        await storage.clearRequestsBySector(simulatedSector);
+        setSelectedRequest(null);
+        setPurchasingEditRequest(null);
+        setRequestsVersion(v => v + 1);
+      },
+    });
   };
 
   const handleDeleteSingleRequest = (req: PurchaseRequest) => {
-    if (confirm(`Modo DEV: Excluir permanentemente a solicitação ${req.code} ("${req.title}")?`)) {
-      storage.deleteRequest(req.id);
-      setSelectedRequest(null);
-      setPurchasingEditRequest(null);
-      setRequestsVersion(v => v + 1);
-    }
+    setDevConfirmRequest({
+      title: 'Excluir Solicitação',
+      description: 'Você está prestes a excluir permanentemente esta solicitação do sistema e do banco de dados.',
+      itemLabel: `${req.code} — ${req.title} (${req.sector})`,
+      confirmButtonLabel: 'Excluir Solicitação',
+      onConfirm: () => {
+        storage.deleteRequest(req.id);
+        setSelectedRequest(null);
+        setPurchasingEditRequest(null);
+        setRequestsVersion(v => v + 1);
+      },
+    });
   };
 
   const waitingQuoteForDev = useMemo(() => {
@@ -1227,6 +1239,13 @@ export default function App() {
           onSave={handlePurchasingSaved}
         />
       )}
+
+      {/* Modal: Confirmação com Senha do DEV para Exclusões */}
+      <DevPasswordConfirmModal
+        currentUser={currentUser}
+        request={devConfirmRequest}
+        onClose={() => setDevConfirmRequest(null)}
+      />
     </div>
   );
 }
