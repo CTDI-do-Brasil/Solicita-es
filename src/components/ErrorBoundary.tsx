@@ -39,8 +39,21 @@ export class ErrorBoundary extends Component<Props, State> {
     this.setState({ hasError: false, error: null, errorInfo: null });
   };
 
+  private isDomMutationError(): boolean {
+    const err = this.state.error;
+    if (!err) return false;
+    const msg = err.message || '';
+    return (
+      err.name === 'NotFoundError' ||
+      msg.includes('removeChild') ||
+      msg.includes('insertBefore')
+    );
+  }
+
   public render() {
     if (this.state.hasError) {
+      const domMutationError = this.isDomMutationError();
+
       return (
         <div className="p-6 my-4 bg-rose-50 border border-rose-200 rounded-2xl text-slate-800 shadow-md max-w-xl mx-auto animate-in fade-in">
           <div className="flex items-start gap-3">
@@ -55,8 +68,17 @@ export class ErrorBoundary extends Component<Props, State> {
                 Um erro inesperado aconteceu durante a renderização deste componente. Seus dados estão preservados no sistema.
               </p>
 
+              {domMutationError && (
+                <div className="mt-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed">
+                  <strong>Dica:</strong> este erro costuma ocorrer quando o tradutor automático do navegador ou alguma extensão altera elementos da página. Desative a tradução automática para este site e clique em <strong>Recarregar Página</strong>.
+                </div>
+              )}
+
               {this.state.error && (
-                <div className="mt-3 p-2.5 bg-white/80 border border-rose-200 rounded-lg text-[11px] font-mono text-rose-800 overflow-x-auto max-h-32">
+                <div
+                  translate="no"
+                  className="mt-3 p-2.5 bg-white/80 border border-rose-200 rounded-lg text-[11px] font-mono text-rose-800 overflow-x-auto max-h-32 notranslate"
+                >
                   {this.state.error.message || String(this.state.error)}
                 </div>
               )}
