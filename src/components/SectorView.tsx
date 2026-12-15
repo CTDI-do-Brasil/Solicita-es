@@ -10,6 +10,7 @@ import {
   getSectorColor,
   getProjectColor,
   getRequestDelayInfo,
+  getApproverDelayInfo,
   getRequestPurchaseReleaseInfo,
   isOrderDelayed
 } from '../utils';
@@ -603,13 +604,14 @@ export const SectorView: React.FC<SectorViewProps> = ({
                 const latestStatus = getLatestRequestStatusInfo(req);
                 const hasPrice = req.totalPrice !== undefined && req.totalPrice > 0;
                 const delayInfo = getRequestDelayInfo(req);
+                const approverDelayInfo = getApproverDelayInfo(req);
 
                 return (
                   <div
                     key={req.id}
                     onClick={() => onSelectRequest(req)}
                     className={`bg-white p-5 rounded-2xl border transition-all cursor-pointer group ${
-                      delayInfo.isDelayed
+                      delayInfo.isDelayed || approverDelayInfo.isDelayed
                         ? 'border-rose-300 ring-2 ring-rose-100 shadow-sm'
                         : releaseInfo.isReleased && req.purchaseStatus !== 'compra_realizada' && req.purchaseStatus !== 'entregue'
                         ? 'border-emerald-200 hover:border-emerald-500 hover:shadow-md'
@@ -655,10 +657,20 @@ export const SectorView: React.FC<SectorViewProps> = ({
                             <span 
                               id={`sector-badge-atraso-${req.id}`}
                               className="text-xs px-2.5 py-0.5 rounded-full border border-rose-300 bg-rose-100 text-rose-800 flex items-center gap-1 font-bold animate-pulse"
-                              title={`Solicitação recebida pelo setor de Compras há ${delayInfo.hoursElapsed}h (prazo limite de 48h excedido)`}
+                              title={`Solicitação recebida pelo setor de Compras há ${delayInfo.hoursElapsed}h sem preenchimento de orçamento (prazo limite de 48h excedido)`}
                             >
                               <Clock className="w-3 h-3 text-rose-600" />
                               Solicitação em atraso
+                            </span>
+                          )}
+                          {approverDelayInfo.isDelayed && (
+                            <span 
+                              id={`sector-badge-atraso-aprovador-${req.id}`}
+                              className="text-xs px-2.5 py-0.5 rounded-full border border-rose-300 bg-rose-100 text-rose-800 flex items-center gap-1 font-bold animate-pulse"
+                              title={`Na área de Aprovadores há ${approverDelayInfo.hoursElapsed}h aguardando ${approverDelayInfo.currentApprover} (prazo limite de 48h excedido)`}
+                            >
+                              <Clock className="w-3 h-3 text-rose-600" />
+                              Aprovação em atraso
                             </span>
                           )}
                           {isOrderDelayed(req) && (

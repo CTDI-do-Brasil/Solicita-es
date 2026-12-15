@@ -665,11 +665,31 @@ export function getProjectColor(project?: ProjectType | string): {
   }
 }
 
+export function hasValidQuoteBudget(request?: {
+  totalPrice?: number;
+  quotes?: Array<{ totalPrice?: number }>;
+  items?: Array<{ quotes?: Array<{ totalPrice?: number }> }>;
+} | null): boolean {
+  if (!request) return false;
+  if (request.totalPrice !== undefined && request.totalPrice > 0) return true;
+  if (request.quotes && request.quotes.some(q => (q.totalPrice || 0) > 0)) return true;
+  if (
+    request.items &&
+    request.items.some(it => it.quotes && it.quotes.some(q => (q.totalPrice || 0) > 0))
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function getRequestDelayInfo(request?: {
   createdAt: string;
   managerApprovalStatus?: string;
   managerApprovedAt?: string;
   purchaseStatus?: string;
+  totalPrice?: number;
+  quotes?: Array<{ totalPrice?: number }>;
+  items?: Array<{ quotes?: Array<{ totalPrice?: number }> }>;
 } | null): {
   isDelayed: boolean;
   hoursElapsed: number;
@@ -689,13 +709,29 @@ export function getRequestDelayInfo(request?: {
     };
   }
 
-  // Se a compra já foi concluída, entregue ou cancelada, não está em atraso
+  // Se já saiu da fila de orçamento de Compras (em aprovação, pedido emitido, concluída, entregue, reprovada ou cancelada), não está em atraso de orçamento
   if (
+    request.purchaseStatus === 'em_aprovacao' ||
+    request.purchaseStatus === 'pedido_emitido' ||
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'em_transito' ||
+    request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue' ||
+    request.purchaseStatus === 'reprovado_aprovadores' ||
     request.purchaseStatus === 'cancelado'
   ) {
+    return {
+      isDelayed: false,
+      hoursElapsed: 0,
+      receivedDate: null,
+      formattedTime: '',
+      message: '',
+      badgeClass: '',
+    };
+  }
+
+  // Se o setor de Compras já preencheu um orçamento válido, não está em atraso de orçamento
+  if (hasValidQuoteBudget(request)) {
     return {
       isDelayed: false,
       hoursElapsed: 0,
@@ -731,7 +767,7 @@ export function getRequestDelayInfo(request?: {
     };
   }
 
-  const diffMs = Date.now() - receivedTime;
+  const diffMs = Math.max(0, Date.now() - receivedTime);
   const hoursElapsed = Math.floor(diffMs / (1000 * 60 * 60));
 
   if (hoursElapsed >= 48) {
@@ -752,6 +788,90 @@ export function getRequestDelayInfo(request?: {
     formattedTime: `${hoursElapsed}h`,
     message: '',
     badgeClass: '',
+  };
+}
+
+/**
+ * Monitora o novo prazo operacional de +48h quando a solicitação chega na área dos Aprovadores.
+ */
+export function getApproverDelayInfo(request?: PurchaseRequest | null): {
+  isActive: boolean;
+  isDelayed: boolean;
+  hoursElapsed: number;
+  remainingHours: number;
+  receivedDate: Date | null;
+  currentApprover: ApproverName | null;
+  formattedTime: string;
+  message: string;
+  badgeClass: string;
+} {
+  if (
+    !request ||
+    request.purchaseStatus !== 'em_aprovacao' ||
+    !request.approvals
+  ) {
+    return {
+      isActive: false,
+      isDelayed: false,
+      hoursElapsed: 0,
+      remainingHours: 48,
+      receivedDate: null,
+      currentApprover: null,
+      formattedTime: '',
+      message: '',
+      badgeClass: '',
+    };
+  }
+
+  const cur = request.approvals.currentApprover;
+  if (cur !== 'Fernando' && cur !== 'Eduardo' && cur !== 'Luiz') {
+    return {
+      isActive: false,
+      isDelayed: false,
+      hoursElapsed: 0,
+      remainingHours: 48,
+      receivedDate: null,
+      currentApprover: null,
+      formattedTime: '',
+      message: '',
+      badgeClass: '',
+    };
+  }
+
+  const receivedIso =
+    request.approvals.sentToApproversAt || request.updatedAt || request.createdAt;
+  const receivedTime = new Date(receivedIso).getTime();
+  if (isNaN(receivedTime)) {
+    return {
+      isActive: true,
+      isDelayed: false,
+      hoursElapsed: 0,
+      remainingHours: 48,
+      receivedDate: null,
+      currentApprover: cur,
+      formattedTime: '0h',
+      message: '',
+      badgeClass: '',
+    };
+  }
+
+  const diffMs = Math.max(0, Date.now() - receivedTime);
+  const hoursElapsed = Math.floor(diffMs / (1000 * 60 * 60));
+  const remainingHours = Math.max(0, 48 - hoursElapsed);
+  const isDelayed = hoursElapsed >= 48;
+
+  return {
+    isActive: true,
+    isDelayed,
+    hoursElapsed,
+    remainingHours,
+    receivedDate: new Date(receivedIso),
+    currentApprover: cur,
+    formattedTime: `${hoursElapsed}h`,
+    message: isDelayed ? 'Aprovação em atraso' : '',
+    badgeClass: isDelayed
+      ? 'bg-rose-100 text-rose-800 border-rose-300 font-bold'
+      : 'bg-purple-50 text-purple-800 border-purple-200 font-semibold',
   };
 }
 

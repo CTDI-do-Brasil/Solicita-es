@@ -10,6 +10,8 @@ import {
   getSectorColor,
   getProjectColor,
   getRequestDelayInfo,
+  getApproverDelayInfo,
+  hasValidQuoteBudget,
   isOrderDelayed,
   getApproverFromUser,
   getRequestPurchaseReleaseInfo,
@@ -76,6 +78,8 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   const approvalInfo = getManagerApprovalInfo(request.managerApprovalStatus);
   const sectorColor = getSectorColor(request.sector);
   const delayInfo = getRequestDelayInfo(request);
+  const approverDelayInfo = getApproverDelayInfo(request);
+  const hasQuoteBudget = hasValidQuoteBudget(request);
   const releaseInfo = getRequestPurchaseReleaseInfo(request);
 
   const isManagerOfSector =
@@ -1119,8 +1123,49 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             </div>
           )}
 
-          {/* SEÇÃO: MONITORAMENTO DE SLA (PRAZO OPERACIONAL DE 48H) */}
-          {delayInfo.isDelayed ? (
+          {/* SEÇÃO: MONITORAMENTO DE SLA (48H COMPRAS SEM ORÇAMENTO / +48H ÁREA DE APROVADORES) */}
+          {approverDelayInfo.isActive ? (
+            approverDelayInfo.isDelayed ? (
+              <div
+                id={`modal-alerta-atraso-aprovador-${request.id}`}
+                className="p-4 rounded-xl border-2 border-rose-300 bg-rose-50/90 space-y-2 shadow-xs"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-rose-600 text-white flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-xs font-black text-rose-950 uppercase tracking-wider">
+                        Aprovação em atraso
+                      </h4>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 font-bold">
+                        +48h Excedido
+                      </span>
+                    </div>
+                    <p className="text-xs text-rose-800 mt-0.5">
+                      Esta solicitação está na área de Aprovadores há <strong>{approverDelayInfo.hoursElapsed} horas</strong> (aguardando <strong>{approverDelayInfo.currentApprover}</strong>) e ultrapassou o prazo limite de 48 horas.
+                    </p>
+                  </div>
+                </div>
+                {approverDelayInfo.receivedDate && (
+                  <div className="text-[11px] text-rose-700 font-mono pl-10.5">
+                    Enviado para aprovação em: {formatDateTime(approverDelayInfo.receivedDate.toISOString())}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="p-3 bg-purple-50/60 border border-purple-200 rounded-xl flex items-center justify-between text-xs text-purple-900">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-purple-600 shrink-0" />
+                  <span>
+                    Na área de Aprovadores há <strong>{approverDelayInfo.hoursElapsed}h</strong> — aguardando <strong>{approverDelayInfo.currentApprover}</strong> (restam <strong>{approverDelayInfo.remainingHours}h</strong> do prazo de 48h).
+                  </span>
+                </div>
+                <span className="text-[11px] text-purple-600 font-semibold shrink-0">SLA Aprovadores: 48 horas</span>
+              </div>
+            )
+          ) : delayInfo.isDelayed ? (
             <div 
               id={`modal-alerta-atraso-${request.id}`}
               className="p-4 rounded-xl border-2 border-rose-300 bg-rose-50/90 space-y-2 shadow-xs"
@@ -1139,7 +1184,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                     </span>
                   </div>
                   <p className="text-xs text-rose-800 mt-0.5">
-                    Esta solicitação foi recebida pelo Setor de Compras há <strong>{delayInfo.hoursElapsed} horas</strong> e ultrapassou o prazo limite de 48 horas para cotação e compra.
+                    Esta solicitação foi recebida pelo Setor de Compras há <strong>{delayInfo.hoursElapsed} horas</strong> e ultrapassou o prazo limite de 48 horas sem preenchimento de orçamento.
                   </p>
                 </div>
               </div>
@@ -1150,18 +1195,21 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
               )}
             </div>
           ) : (
+            !hasQuoteBudget &&
             request.managerApprovalStatus === 'aprovado' && 
             request.purchaseStatus !== 'compra_realizada' && 
+            request.purchaseStatus !== 'pedido_emitido' &&
+            request.purchaseStatus !== 'em_transito' &&
             request.purchaseStatus !== 'entregue' && 
             request.purchaseStatus !== 'cancelado' && (
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-xs text-slate-600">
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-slate-500 shrink-0" />
                   <span>
-                    Solicitação recebida em Compras há <strong>{delayInfo.hoursElapsed}h</strong> (dentro do prazo limite de 48h).
+                    Solicitação recebida em Compras há <strong>{delayInfo.hoursElapsed}h</strong> aguardando orçamento (dentro do prazo limite de 48h).
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-400">SLA Operacional: 48 horas</span>
+                <span className="text-[11px] text-slate-400">SLA Compras: 48 horas</span>
               </div>
             )
           )}

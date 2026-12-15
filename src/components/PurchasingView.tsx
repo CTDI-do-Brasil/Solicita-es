@@ -9,6 +9,7 @@ import {
   getSectorColor,
   getProjectColor,
   getRequestDelayInfo,
+  getApproverDelayInfo,
   getRequestPurchaseReleaseInfo,
   isRequestWaitingQuote,
   isOrderDelayed
@@ -784,6 +785,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 const sectorColor = getSectorColor(req.sector);
                 const hasPrice = req.totalPrice !== undefined && req.totalPrice > 0;
                 const delayInfo = getRequestDelayInfo(req);
+                const approverDelayInfo = getApproverDelayInfo(req);
                 const orderDelayed = isOrderDelayed(req);
 
                 return (
@@ -792,7 +794,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                     className={`bg-white p-5 rounded-2xl border transition-all group ${
                       orderDelayed
                         ? 'border-rose-400 ring-2 ring-rose-100 shadow-sm'
-                        : delayInfo.isDelayed
+                        : delayInfo.isDelayed || approverDelayInfo.isDelayed
                         ? 'border-rose-300 ring-2 ring-rose-100 shadow-sm'
                         : releaseInfo.isReleased && req.purchaseStatus !== 'compra_realizada' && req.purchaseStatus !== 'entregue'
                         ? 'border-emerald-300 hover:border-emerald-500 hover:shadow-md'
@@ -927,7 +929,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                           </div>
                         )}
 
-                        {/* Callout de Alerta de Solicitação em atraso */}
+                        {/* Callout de Alerta de Solicitação em atraso (Compras sem orçamento > 48h) */}
                         {delayInfo.isDelayed && (
                           <div 
                             id={`callout-atraso-${req.id}`}
@@ -935,7 +937,20 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                           >
                             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                             <span>
-                              <strong>Solicitação em atraso:</strong> Recebida pela Central de Compras há <strong>{delayInfo.hoursElapsed} horas</strong> (prazo operacional de 48h excedido sem conclusão da compra).
+                              <strong>Solicitação em atraso:</strong> Recebida pela Central de Compras há <strong>{delayInfo.hoursElapsed} horas</strong> (prazo operacional de 48h excedido sem preenchimento de orçamento).
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Callout de Alerta de Aprovação em atraso (Aprovadores > 48h) */}
+                        {approverDelayInfo.isDelayed && (
+                          <div 
+                            id={`callout-atraso-aprovador-${req.id}`}
+                            className="p-2.5 bg-rose-50/80 rounded-xl border border-rose-200 text-xs text-rose-950 mt-1 flex items-center gap-2"
+                          >
+                            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                            <span>
+                              <strong>Aprovação em atraso:</strong> Na área de Aprovadores há <strong>{approverDelayInfo.hoursElapsed} horas</strong> (prazo operacional de 48h excedido — aguardando <strong>{approverDelayInfo.currentApprover}</strong>).
                             </span>
                           </div>
                         )}
