@@ -889,8 +889,6 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
             }> = [
               { key: 'pedido_emitido', label: 'Pedido Emitido', shortDesc: 'Aprovado (3/3)' },
               { key: 'compra_realizada', label: 'Compra Realizada', shortDesc: 'Faturado / Pago' },
-              { key: 'em_transito', label: 'Em Trânsito', shortDesc: 'Em transporte' },
-              { key: 'entregue', label: 'Entregue', shortDesc: 'Recebido no setor' },
             ];
             const currentPostIdx = postApprovalSteps.findIndex(s => s.key === status);
             const nextPostStep =
@@ -1009,7 +1007,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                 ) : (
                   /* ETAPA PÓS-APROVAÇÃO: Somente etapas válidas de efetivação e entrega */
                   <div className="space-y-3">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {postApprovalSteps.map((step, idx) => {
                         const isActive = status === step.key;
                         const isPassed = currentPostIdx > idx;
@@ -1074,7 +1072,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            setStatus(status === 'pedido_em_atraso' ? 'em_transito' : 'pedido_em_atraso');
+                            setStatus(status === 'pedido_em_atraso' ? 'compra_realizada' : 'pedido_em_atraso');
                             setAutoStatusNote('');
                           }}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1 ${
