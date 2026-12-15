@@ -903,9 +903,6 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                     <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
                       Status Operacional do Pedido
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-800 border border-cyan-200">
-                      Automático por etapa
-                    </span>
                   </div>
 
                   <span
