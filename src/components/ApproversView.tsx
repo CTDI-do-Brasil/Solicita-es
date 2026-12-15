@@ -1528,7 +1528,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                             <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
                               <Award className="w-4 h-4 text-emerald-600" />
                               {isFinalized
-                                ? 'Orçamento Homologado do Pedido'
+                                ? 'Orçamento Aprovado do Pedido'
                                 : isLockedByFirstApprover
                                   ? `Orçamento Escolhido por ${firstActiveApprover}`
                                   : groups.length > 1
@@ -1775,7 +1775,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
                                             <span>
                                               {isFinalized
-                                                ? 'Orçamento Homologado'
+                                                ? 'Orçamento Aprovado'
                                                 : 'Escolhido pelo 1º Aprovador'}
                                             </span>
                                           </div>
