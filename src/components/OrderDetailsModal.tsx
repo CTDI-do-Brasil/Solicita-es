@@ -450,11 +450,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             {/* Financial Breakdown if filled */}
             {request.totalPrice !== undefined && request.totalPrice > 0 && (
               <div className="pt-3 mt-2 border-t border-emerald-200/80 space-y-2">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  <div>
-                    <span className="text-[11px] text-emerald-800">Preço Unitário:</span>
-                    <div className="font-semibold text-emerald-950">{formatCurrency(request.unitPrice)}</div>
-                  </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
                     <span className="text-[11px] text-emerald-800">Frete / Encargos:</span>
                     <div className="font-semibold text-emerald-950">{formatCurrency(request.shippingCost || 0)}</div>
@@ -462,10 +458,6 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   <div>
                     <span className="text-[11px] text-emerald-800">Fornecedor:</span>
                     <div className="font-semibold text-emerald-950 truncate" title={request.supplier}>{request.supplier || 'Não informado'}</div>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-emerald-800">Nº Pedido (OC):</span>
-                    <div className="font-mono font-bold text-emerald-950">{request.purchaseOrderNumber || 'Em emissão'}</div>
                   </div>
                 </div>
 
