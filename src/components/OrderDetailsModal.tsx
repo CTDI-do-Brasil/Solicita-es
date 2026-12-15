@@ -215,11 +215,6 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
         : '-' 
     },
     { 
-      label: 'Pedido Emitido', 
-      done: statusInfo.step >= 4,
-      date: request.purchaseOrderNumber || '-' 
-    },
-    { 
       label: 'Compra Realizada', 
       done: statusInfo.step >= 5,
       date: request.purchaseDate ? formatDate(request.purchaseDate) : '-' 
