@@ -302,9 +302,6 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                     <span className="text-xs font-black uppercase tracking-wider text-emerald-900">
                       SOLICITAÇÃO LIBERADA PARA COMPRA APÓS APROVAÇÃO
                     </span>
-                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-200 text-emerald-950 border border-emerald-400">
-                      Aval Concedido
-                    </span>
                   </div>
                   <p className="text-xs text-emerald-800 mt-0.5">
                     {releaseInfo.description} O setor de compras está autorizado a formalizar o pedido e realizar o faturamento.
