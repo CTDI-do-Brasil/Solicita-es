@@ -7,7 +7,8 @@ function parseJsonSafe(val: any, fallback: any = null) {
   if (val === null || val === undefined) return fallback;
   if (typeof val === 'string') {
     try {
-      return JSON.parse(val);
+      const parsed = JSON.parse(val);
+      return parsed === null || parsed === undefined ? fallback : parsed;
     } catch {
       return fallback;
     }

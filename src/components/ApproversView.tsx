@@ -118,7 +118,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
 
   // Filter requests that have been created or sent to approvers
   const approverPipelineRequests = useMemo(() => {
-    return allRequests.filter(r => r.approvals !== undefined || r.purchaseStatus === 'em_aprovacao');
+    return allRequests.filter(r => Boolean(r.approvals) || r.purchaseStatus === 'em_aprovacao');
   }, [allRequests]);
 
   // Current approver role (from logged in user)

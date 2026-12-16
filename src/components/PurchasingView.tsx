@@ -92,9 +92,9 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
     if (getRequestPurchaseReleaseInfo(r).isReleased) return false;
     return (
       r.purchaseStatus === 'em_aprovacao' ||
-      (r.approvals !== undefined &&
-        r.approvals.currentApprover !== 'concluido' &&
-        r.approvals.currentApprover !== 'reprovado')
+      (Boolean(r.approvals) &&
+        r.approvals?.currentApprover !== 'concluido' &&
+        r.approvals?.currentApprover !== 'reprovado')
     );
   };
 

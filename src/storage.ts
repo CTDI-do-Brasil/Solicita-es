@@ -599,15 +599,21 @@ export const storage = {
 
         let updated = false;
         const migrated = requests.map(r => {
-          const match = r.code.match(/^SOL-\d{4}-(\d+)$/i);
+          let next = r;
+          const match = typeof r.code === 'string' ? r.code.match(/^SOL-\d{4}-(\d+)$/i) : null;
           if (match) {
             updated = true;
-            return {
-              ...r,
+            next = {
+              ...next,
               code: `S${match[1].padStart(5, '0')}`,
             };
           }
-          return r;
+          if (next.approvals === null) {
+            updated = true;
+            const { approvals: _removed, ...rest } = next;
+            next = rest as PurchaseRequest;
+          }
+          return next;
         });
         if (updated) {
           localStorage.setItem(REQUESTS_STORAGE_KEY, JSON.stringify(migrated));
