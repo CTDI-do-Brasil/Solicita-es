@@ -41,7 +41,9 @@ import {
   CheckCircle2,
   History,
   PackageX,
-  Lock
+  Lock,
+  ShoppingCart,
+  PackageCheck
 } from 'lucide-react';
 import { VersionControlPanel } from './VersionControlPanel';
 
@@ -62,10 +64,66 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
   const [selectedSector, setSelectedSector] = useState<SectorType | 'Todos'>('Todos');
   const [mobileSectorMenuOpen, setMobileSectorMenuOpen] = useState(false);
   const [mobileNavMenuOpen, setMobileNavMenuOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'geral' | 'cotacao' | 'liberadas' | 'aprovadores' | 'atrasadas' | 'pedidos_atrasados' | 'faturados' | 'dashboard' | 'versoes'>('geral');
+  const [activeTab, setActiveTab] = useState<'geral' | 'cotacao' | 'aprovadores' | 'liberadas' | 'compras_realizadas' | 'atrasadas' | 'pedidos_atrasados' | 'faturados' | 'dashboard' | 'versoes'>('geral');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('todos');
   const [projectFilter, setProjectFilter] = useState<string>('todos');
+
+  // Helpers de classificação de etapa (fonte única para contadores e filtros)
+  const isActivePrePurchase = (r: PurchaseRequest) =>
+    r.purchaseStatus !== 'compra_realizada' &&
+    r.purchaseStatus !== 'em_transito' &&
+    r.purchaseStatus !== 'pedido_em_atraso' &&
+    r.purchaseStatus !== 'entregue' &&
+    r.purchaseStatus !== 'cancelado';
+
+  const isRequestInApproval = (r: PurchaseRequest) => {
+    if (
+      r.purchaseStatus === 'pedido_emitido' ||
+      r.purchaseStatus === 'compra_realizada' ||
+      r.purchaseStatus === 'em_transito' ||
+      r.purchaseStatus === 'pedido_em_atraso' ||
+      r.purchaseStatus === 'entregue' ||
+      r.purchaseStatus === 'cancelado' ||
+      r.purchaseStatus === 'reprovado_aprovadores'
+    ) {
+      return false;
+    }
+    if (getRequestPurchaseReleaseInfo(r).isReleased) return false;
+    return (
+      r.purchaseStatus === 'em_aprovacao' ||
+      (r.approvals !== undefined &&
+        r.approvals.currentApprover !== 'concluido' &&
+        r.approvals.currentApprover !== 'reprovado')
+    );
+  };
+
+  const isRequestReleasedWaitingPurchase = (r: PurchaseRequest) => {
+    const rel = getRequestPurchaseReleaseInfo(r);
+    return rel.isReleased && isActivePrePurchase(r);
+  };
+
+  const isPurchasedInProgress = (r: PurchaseRequest) =>
+    r.purchaseStatus === 'compra_realizada' ||
+    r.purchaseStatus === 'em_transito' ||
+    r.purchaseStatus === 'pedido_em_atraso';
+
+  const isHistoryCompleted = (r: PurchaseRequest) =>
+    r.purchaseStatus === 'entregue';
+
+  const handleQuickMarkPurchased = (req: PurchaseRequest) => {
+    storage.updatePurchasingDetails(req.id, currentUser, {
+      status: 'compra_realizada',
+      purchaseDate: req.purchaseDate || new Date().toISOString().split('T')[0],
+    });
+  };
+
+  const handleQuickMarkDelivered = (req: PurchaseRequest) => {
+    storage.updatePurchasingDetails(req.id, currentUser, {
+      status: 'entregue',
+      purchaseDate: req.purchaseDate || new Date().toISOString().split('T')[0],
+    });
+  };
 
   useEffect(() => {
     if (!isManagerOrMaster && activeTab === 'dashboard') {
@@ -86,12 +144,10 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
     return allRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
   }, [allRequests]);
 
-  // Solicitações ativas em andamento (fila operacional de Compras: pendentes, em cotação, em aprovação ou liberadas para compra)
-  // Pedidos comprados saem desta fila e vão para o Histórico de Compras!
+  // Solicitações ativas em andamento (fila pré-compra: pendentes, em cotação, em aprovação ou liberadas para compra)
+  // Pedidos comprados saem desta fila e vão para "Compras Realizadas"; após entregues vão para "Histórico de Compras"!
   const activeRequests = useMemo(() => {
-    return allRequests.filter(
-      r => r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado' && r.purchaseStatus !== 'pedido_em_atraso'
-    );
+    return allRequests.filter(r => isActivePrePurchase(r));
   }, [allRequests]);
 
   // Solicitações ativas aguardando cotação de fornecedores ou definição de valor pela equipe de compras
@@ -99,26 +155,24 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
     return allRequests.filter(r => isRequestWaitingQuote(r));
   }, [allRequests]);
 
-  // Histórico de compras realizadas (concluídas, em atraso de entrega e faturadas)
-  const historyRequests = useMemo(() => {
-    return allRequests.filter(
-      r => r.purchaseStatus === 'compra_realizada' || r.purchaseStatus === 'entregue' || r.purchaseStatus === 'pedido_em_atraso'
-    );
+  // Compras já realizadas pelo comprador e em acompanhamento de entrega / NF
+  const purchasedRequests = useMemo(() => {
+    return allRequests.filter(r => isPurchasedInProgress(r));
   }, [allRequests]);
 
-  // Solicitações liberadas para compra após aprovação e aguardando faturamento/emissão (que AINDA NÃO foram compradas)
+  // Histórico de compras concluídas e entregues no setor
+  const historyRequests = useMemo(() => {
+    return allRequests.filter(r => isHistoryCompleted(r));
+  }, [allRequests]);
+
+  // Solicitações liberadas para compra após aprovação e aguardando efetivação da compra
   const releasedRequests = useMemo(() => {
-    return allRequests.filter(r => {
-      const rel = getRequestPurchaseReleaseInfo(r);
-      return rel.isReleased && r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado' && r.purchaseStatus !== 'pedido_em_atraso';
-    });
+    return allRequests.filter(r => isRequestReleasedWaitingPurchase(r));
   }, [allRequests]);
 
   // Solicitações com mais de 48h de recebimento sem conclusão da compra (em aberto)
   const delayedRequests = useMemo(() => {
-    return allRequests.filter(
-      r => getRequestDelayInfo(r).isDelayed && r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado' && r.purchaseStatus !== 'pedido_em_atraso'
-    );
+    return allRequests.filter(r => getRequestDelayInfo(r).isDelayed && isActivePrePurchase(r));
   }, [allRequests]);
 
   // Pedidos de compra que estão em atraso na entrega (pós-compra)
@@ -127,21 +181,20 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
   }, [allRequests]);
 
   const approversCount = useMemo(() => {
-    return allRequests.filter(
-      r => (r.purchaseStatus === 'em_aprovacao' || r.approvals !== undefined) && r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado'
-    ).length;
+    return allRequests.filter(r => isRequestInApproval(r)).length;
   }, [allRequests]);
 
-  // Setor selecionado: contagens separadas de ativas e histórico
+  // Setor selecionado: contagens separadas de ativas e compradas/histórico
   const selectedSectorActiveRequests = useMemo(() => {
     if (selectedSector === 'Todos') return activeRequests;
     return activeRequests.filter(r => r.sector === selectedSector);
   }, [activeRequests, selectedSector]);
 
-  const selectedSectorHistoryRequests = useMemo(() => {
-    if (selectedSector === 'Todos') return historyRequests;
-    return historyRequests.filter(r => r.sector === selectedSector);
-  }, [historyRequests, selectedSector]);
+  const selectedSectorPurchasedOrHistoryRequests = useMemo(() => {
+    const combined = [...purchasedRequests, ...historyRequests];
+    if (selectedSector === 'Todos') return combined;
+    return combined.filter(r => r.sector === selectedSector);
+  }, [purchasedRequests, historyRequests, selectedSector]);
 
   const selectedSectorTotalSpent = useMemo(() => {
     const list = selectedSector === 'Todos' ? allRequests : allRequests.filter(r => r.sector === selectedSector);
@@ -159,29 +212,29 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
 
     // Filter by Tab
     if (activeTab === 'geral') {
-      // Solicitações em Aberto: Pedidos comprados saem desta lista e vão para o Histórico de Compras!
-      list = list.filter(r => r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado');
+      // Solicitações em Aberto: Pedidos comprados saem desta lista e vão para Compras Realizadas / Histórico!
+      list = list.filter(r => isActivePrePurchase(r));
     } else if (activeTab === 'cotacao') {
       // Apenas solicitações aguardando cotação de fornecedores ou definição de valor
       list = list.filter(r => isRequestWaitingQuote(r));
+    } else if (activeTab === 'aprovadores') {
+      // Apenas solicitações atualmente pendentes na alçada de aprovação
+      list = list.filter(r => isRequestInApproval(r));
     } else if (activeTab === 'liberadas') {
       // Apenas solicitações liberadas que AINDA NÃO foram compradas!
-      list = list.filter(r => {
-        const rel = getRequestPurchaseReleaseInfo(r);
-        return rel.isReleased && r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado';
-      });
-    } else if (activeTab === 'aprovadores') {
-      // Em aprovação ativas
-      list = list.filter(r => (r.purchaseStatus === 'em_aprovacao' || r.approvals !== undefined) && r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado');
+      list = list.filter(r => isRequestReleasedWaitingPurchase(r));
+    } else if (activeTab === 'compras_realizadas') {
+      // Compras realizadas aguardando entrega / NF
+      list = list.filter(r => isPurchasedInProgress(r));
     } else if (activeTab === 'atrasadas') {
-      // Em atraso ativas
-      list = list.filter(r => getRequestDelayInfo(r).isDelayed && r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado');
+      // Em atraso ativas (+48h sem cotação/compra)
+      list = list.filter(r => getRequestDelayInfo(r).isDelayed && isActivePrePurchase(r));
     } else if (activeTab === 'pedidos_atrasados') {
       // Pedidos em atraso na entrega (pós-compra)
       list = list.filter(r => isOrderDelayed(r));
     } else if (activeTab === 'faturados') {
-      // HISTÓRICO DE COMPRAS: todos os pedidos cuja compra já foi realizada!
-      list = list.filter(r => r.purchaseStatus === 'compra_realizada' || r.purchaseStatus === 'entregue' || r.purchaseStatus === 'pedido_em_atraso');
+      // HISTÓRICO DE COMPRAS: pedidos entregues e concluídos!
+      list = list.filter(r => isHistoryCompleted(r));
     }
 
     // Filter by Status dropdown
@@ -189,10 +242,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
       if (statusFilter === 'aguardando_cotacao') {
         list = list.filter(r => isRequestWaitingQuote(r));
       } else if (statusFilter === 'liberadas') {
-        list = list.filter(r => {
-          const rel = getRequestPurchaseReleaseInfo(r);
-          return rel.isReleased && r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado';
-        });
+        list = list.filter(r => isRequestReleasedWaitingPurchase(r));
       } else if (statusFilter === 'aguardando_aprovacao') {
         list = list.filter(r => !getRequestPurchaseReleaseInfo(r).isReleased);
       } else if (statusFilter === 'sem_valor') {
@@ -321,6 +371,31 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 </span>
               </button>
 
+              {/* Em Aprovação (Alçada) */}
+              <button
+                type="button"
+                id="purchasing-tab-aprovadores"
+                onClick={() => {
+                  setActiveTab('aprovadores');
+                  setMobileNavMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
+                  activeTab === 'aprovadores'
+                    ? 'bg-purple-700 text-white font-bold border-purple-700 shadow-xs'
+                    : 'text-slate-700 hover:bg-purple-50 hover:text-purple-900 border-transparent font-medium'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ShieldCheck className={`w-4 h-4 shrink-0 ${activeTab === 'aprovadores' ? 'text-white' : 'text-purple-600'}`} />
+                  <span className="truncate">Em Aprovação</span>
+                </div>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                  activeTab === 'aprovadores' ? 'bg-purple-800 text-purple-100' : 'bg-purple-100 text-purple-900'
+                }`}>
+                  {approversCount}
+                </span>
+              </button>
+
               {/* Liberadas para Compra */}
               <button
                 type="button"
@@ -346,28 +421,28 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 </span>
               </button>
 
-              {/* Em Aprovação (Alçada) */}
+              {/* Compras Realizadas (Em Acompanhamento / Entrega / NF) */}
               <button
                 type="button"
-                id="purchasing-tab-aprovadores"
+                id="purchasing-tab-compras-realizadas"
                 onClick={() => {
-                  setActiveTab('aprovadores');
+                  setActiveTab('compras_realizadas');
                   setMobileNavMenuOpen(false);
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                  activeTab === 'aprovadores'
-                    ? 'bg-purple-700 text-white font-bold border-purple-700 shadow-xs'
-                    : 'text-slate-700 hover:bg-purple-50 hover:text-purple-900 border-transparent font-medium'
+                  activeTab === 'compras_realizadas'
+                    ? 'bg-cyan-700 text-white font-bold border-cyan-700 shadow-xs'
+                    : 'text-slate-700 hover:bg-cyan-50 hover:text-cyan-900 border-transparent font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <ShieldCheck className={`w-4 h-4 shrink-0 ${activeTab === 'aprovadores' ? 'text-white' : 'text-purple-600'}`} />
-                  <span className="truncate">Em Aprovação</span>
+                  <ShoppingCart className={`w-4 h-4 shrink-0 ${activeTab === 'compras_realizadas' ? 'text-white' : 'text-cyan-600'}`} />
+                  <span className="truncate">Compras Realizadas</span>
                 </div>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                  activeTab === 'aprovadores' ? 'bg-purple-800 text-purple-100' : 'bg-purple-100 text-purple-900'
+                  activeTab === 'compras_realizadas' ? 'bg-cyan-800 text-cyan-100' : 'bg-cyan-100 text-cyan-900'
                 }`}>
-                  {approversCount}
+                  {purchasedRequests.length}
                 </span>
               </button>
 
@@ -575,7 +650,11 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
                   selectedSector === 'Todos' ? 'bg-slate-800 text-amber-300' : 'bg-slate-100 text-slate-600'
                 }`}>
-                  {activeTab === 'faturados' ? historyRequests.length : activeRequests.length}
+                  {activeTab === 'faturados'
+                    ? historyRequests.length
+                    : activeTab === 'compras_realizadas'
+                      ? purchasedRequests.length
+                      : activeRequests.length}
                 </span>
               </button>
 
@@ -583,8 +662,14 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               <div className="pt-1.5 space-y-1 border-t border-slate-100">
                 {ALL_SECTORS.map((sec) => {
                   const activeCount = activeRequests.filter(r => r.sector === sec).length;
+                  const purchasedCount = purchasedRequests.filter(r => r.sector === sec).length;
                   const historyCount = historyRequests.filter(r => r.sector === sec).length;
-                  const count = activeTab === 'faturados' ? historyCount : activeCount;
+                  const count =
+                    activeTab === 'faturados'
+                      ? historyCount
+                      : activeTab === 'compras_realizadas'
+                        ? purchasedCount
+                        : activeCount;
                   const sectorColor = getSectorColor(sec);
                   const isSelected = selectedSector === sec;
 
@@ -633,7 +718,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                     </div>
                     <div className="bg-white p-2 rounded-lg border border-slate-200">
                       <span className="text-[10px] text-slate-500 block">Comprados</span>
-                      <span className="text-sm font-bold text-emerald-700">{selectedSectorHistoryRequests.length}</span>
+                      <span className="text-sm font-bold text-emerald-700">{selectedSectorPurchasedOrHistoryRequests.length}</span>
                     </div>
                   </div>
                   <div className="bg-white p-2 rounded-lg border border-slate-200">
@@ -666,8 +751,9 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               <div className="flex items-center gap-2.5">
                 {activeTab === 'geral' && <Layers className="w-5 h-5 text-slate-700" />}
                 {activeTab === 'cotacao' && <Clock className="w-5 h-5 text-amber-600" />}
-                {activeTab === 'liberadas' && <CheckCircle2 className="w-5 h-5 text-emerald-600" />}
                 {activeTab === 'aprovadores' && <ShieldCheck className="w-5 h-5 text-purple-600" />}
+                {activeTab === 'liberadas' && <CheckCircle2 className="w-5 h-5 text-emerald-600" />}
+                {activeTab === 'compras_realizadas' && <ShoppingCart className="w-5 h-5 text-cyan-700" />}
                 {activeTab === 'atrasadas' && <AlertTriangle className="w-5 h-5 text-rose-600" />}
                 {activeTab === 'pedidos_atrasados' && <PackageX className="w-5 h-5 text-rose-700" />}
                 {activeTab === 'faturados' && <History className="w-5 h-5 text-emerald-600" />}
@@ -676,11 +762,12 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 <h1 className="text-base font-bold text-slate-900">
                   {activeTab === 'geral' && 'Solicitações em Aberto'}
                   {activeTab === 'cotacao' && 'Solicitações Aguardando Cotação'}
-                  {activeTab === 'liberadas' && 'Liberadas para Compra'}
                   {activeTab === 'aprovadores' && 'Em Aprovação'}
+                  {activeTab === 'liberadas' && 'Liberadas para Compra'}
+                  {activeTab === 'compras_realizadas' && 'Compras Realizadas (Aguardando Entrega / NF)'}
                   {activeTab === 'atrasadas' && 'Solicitações em Atraso (+48h)'}
                   {activeTab === 'pedidos_atrasados' && 'Pedidos de Compra em Atraso'}
-                  {activeTab === 'faturados' && 'Histórico de Compras Realizadas'}
+                  {activeTab === 'faturados' && 'Histórico de Compras (Entregues)'}
                   {activeTab === 'dashboard' && 'Dashboard Consolidado'}
                   {activeTab === 'versoes' && 'Controle de Versões & Revisores'}
                 </h1>
@@ -704,8 +791,8 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
             )}
           </div>
 
-      {/* Tab Content: Requests List (Tabs 1, 2, 3, 4, 5, 6) */}
-      {(activeTab === 'geral' || activeTab === 'cotacao' || activeTab === 'liberadas' || activeTab === 'aprovadores' || activeTab === 'atrasadas' || activeTab === 'pedidos_atrasados' || activeTab === 'faturados') && (
+      {/* Tab Content: Requests List */}
+      {(activeTab === 'geral' || activeTab === 'cotacao' || activeTab === 'aprovadores' || activeTab === 'liberadas' || activeTab === 'compras_realizadas' || activeTab === 'atrasadas' || activeTab === 'pedidos_atrasados' || activeTab === 'faturados') && (
         <div className="space-y-4">
           
           {/* Search & Filter Toolbar */}
@@ -796,7 +883,9 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                         ? 'border-rose-400 ring-2 ring-rose-100 shadow-sm'
                         : delayInfo.isDelayed || approverDelayInfo.isDelayed
                         ? 'border-rose-300 ring-2 ring-rose-100 shadow-sm'
-                        : releaseInfo.isReleased && req.purchaseStatus !== 'compra_realizada' && req.purchaseStatus !== 'entregue'
+                        : isPurchasedInProgress(req)
+                        ? 'border-cyan-300 hover:border-cyan-500 hover:shadow-md'
+                        : isRequestReleasedWaitingPurchase(req)
                         ? 'border-emerald-300 hover:border-emerald-500 hover:shadow-md'
                         : 'border-slate-200 hover:border-cyan-500 hover:shadow-md'
                     }`}
@@ -841,7 +930,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                         )}
 
                         {/* Callout de Liberação para Compra após Aprovação */}
-                        {releaseInfo.isReleased && req.purchaseStatus !== 'compra_realizada' && req.purchaseStatus !== 'entregue' && (
+                        {isRequestReleasedWaitingPurchase(req) && (
                           <div 
                             id={`callout-liberada-${req.id}`}
                             className="p-2.5 bg-emerald-50/90 rounded-xl border border-emerald-300 text-xs text-emerald-950 mt-1 flex items-center justify-between gap-2 shadow-2xs"
@@ -858,17 +947,41 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                           </div>
                         )}
 
-                        {/* Callout de Compra Realizada (Histórico) */}
-                        {(req.purchaseStatus === 'compra_realizada' || req.purchaseStatus === 'entregue') && (
+                        {/* Callout de Compra Realizada (Aguardando Entrega / NF) */}
+                        {(req.purchaseStatus === 'compra_realizada' || req.purchaseStatus === 'em_transito') && (
+                          <div 
+                            id={`callout-compra-realizada-${req.id}`}
+                            className="p-2.5 bg-cyan-50/90 rounded-xl border border-cyan-300 text-xs text-cyan-950 mt-1 flex items-center justify-between gap-2 shadow-2xs"
+                          >
+                            <div className="flex items-center gap-2">
+                              <ShoppingCart className="w-4 h-4 text-cyan-700 shrink-0" />
+                              <span>
+                                <strong>Compra Realizada:</strong> Pedido efetuado{req.purchaseDate ? ` em ${formatDate(req.purchaseDate)}` : ''} — aguardando entrega no setor.
+                                {req.invoices && req.invoices.length > 0
+                                  ? ` (${req.invoices.length} ${req.invoices.length === 1 ? 'NF anexada' : 'NFs anexadas'})`
+                                  : ''}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-900 bg-cyan-200/80 px-2 py-0.5 rounded border border-cyan-400 shrink-0">
+                              Comprado
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Callout de Pedido Entregue (Histórico) */}
+                        {req.purchaseStatus === 'entregue' && (
                           <div 
                             id={`callout-compra-concluida-${req.id}`}
                             className="p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-300 text-xs text-emerald-950 mt-1 flex items-center justify-between gap-2 shadow-2xs"
                           >
                             <div className="flex items-center gap-2">
-                              <History className="w-4 h-4 text-emerald-700 shrink-0" />
+                              <PackageCheck className="w-4 h-4 text-emerald-700 shrink-0" />
                               <span>
-                                <strong>Compra Concluída:</strong> Pedido finalizado e arquivado no Histórico de Compras.
+                                <strong>Entregue no Setor:</strong> Compra finalizada e arquivada no Histórico de Compras.
                                 {req.purchaseOrderNumber ? ` (OC: ${req.purchaseOrderNumber})` : ''}
+                                {req.invoices && req.invoices.length > 0
+                                  ? ` • ${req.invoices.length} ${req.invoices.length === 1 ? 'NF anexada' : 'NFs anexadas'}`
+                                  : ''}
                               </span>
                             </div>
                             <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-900 bg-emerald-200/90 px-2 py-0.5 rounded border border-emerald-400 shrink-0">
@@ -1037,17 +1150,46 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                         )}
 
                         {/* Action Buttons */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                           <button
                             onClick={() => onSelectRequest(req)}
-                            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                             title="Ver detalhes completos"
                           >
                             <ChevronRight className="w-5 h-5" />
                           </button>
 
+                          {/* Ação rápida: Marcar como Compra Realizada (quando liberada para compra) */}
+                          {isRequestReleasedWaitingPurchase(req) && (
+                            <button
+                              id={`quick-mark-purchased-${req.id}`}
+                              type="button"
+                              onClick={() => handleQuickMarkPurchased(req)}
+                              title="Confirmar que a compra já foi efetuada e mover para Compras Realizadas"
+                              className="px-3 py-2 rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+                            >
+                              <ShoppingCart className="w-3.5 h-3.5" />
+                              <span>Compra Realizada</span>
+                            </button>
+                          )}
+
+                          {/* Ação rápida: Confirmar Entrega (quando já comprada) */}
+                          {isPurchasedInProgress(req) && (
+                            <button
+                              id={`quick-mark-delivered-${req.id}`}
+                              type="button"
+                              onClick={() => handleQuickMarkDelivered(req)}
+                              title="Confirmar entrega no setor e mover para Histórico de Compras"
+                              className="px-3 py-2 rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+                            >
+                              <PackageCheck className="w-3.5 h-3.5" />
+                              <span>Confirmar Entrega</span>
+                            </button>
+                          )}
+
                           {(() => {
                             const isBlockedByManager = req.managerApprovalStatus !== 'aprovado';
+                            const isPurchasedOrDone = isPurchasedInProgress(req) || isHistoryCompleted(req);
                             return (
                               <button
                                 id={`manage-order-${req.id}`}
@@ -1078,7 +1220,13 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                                 ) : (
                                   <DollarSign className="w-3.5 h-3.5" />
                                 )}
-                                <span>{hasPrice ? 'Gerenciar Cotações & Pedido' : 'Inserir Cotação de Compra'}</span>
+                                <span>
+                                  {isPurchasedOrDone
+                                    ? 'Gerenciar / Anexar NF'
+                                    : hasPrice
+                                      ? 'Gerenciar Cotações & Pedido'
+                                      : 'Inserir Cotação de Compra'}
+                                </span>
                               </button>
                             );
                           })()}

@@ -407,10 +407,18 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     setIsUploading(true);
     try {
       const uploaded = await api.uploadInvoices(request.id, files, buyer.name);
-      setInvoices(prev => [...prev, ...uploaded]);
+      const nextInvoices = [...invoices, ...uploaded];
+      setInvoices(nextInvoices);
       if (uploaded.length > 0 && isApproved && status === 'pedido_emitido') {
         setStatus('compra_realizada');
-        setAutoStatusNote('Status atualizado automaticamente para "Compra Realizada" ao anexar Nota Fiscal.');
+        storage.updatePurchasingDetails(request.id, buyer, {
+          status: 'compra_realizada',
+          purchaseDate: request.purchaseDate || new Date().toISOString().split('T')[0],
+          invoices: nextInvoices,
+        });
+        setAutoStatusNote('Status atualizado e salvo automaticamente para "Compra Realizada" ao anexar Nota Fiscal.');
+      } else if (uploaded.length > 0) {
+        storage.addInvoicesToRequest(request.id, uploaded);
       }
     } catch (err) {
       console.error('Erro ao anexar arquivo(s):', err);
@@ -422,6 +430,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
 
   const handleRemoveInvoice = async (invoiceId: string, key?: string) => {
     setInvoices(prev => prev.filter(inv => inv.id !== invoiceId));
+    storage.removeInvoiceFromRequest(request.id, invoiceId);
     api.deleteInvoice(request.id, invoiceId, key).catch(() => {});
   };
 
@@ -560,8 +569,8 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     setError('');
 
     // Trava de segurança: Solicitação precisa estar liberada para compra após aprovação
-    if ((status === 'compra_realizada' || status === 'pedido_em_atraso') && !releaseInfo.isReleased && buyer.role !== 'master') {
-      setError(`Atenção: Esta solicitação ainda não está liberada para compra (${releaseInfo.badgeLabel}). Obtenha a aprovação necessária antes de marcar como compra realizada ou em atraso.`);
+    if ((status === 'compra_realizada' || status === 'pedido_em_atraso' || status === 'entregue') && !releaseInfo.isReleased && buyer.role !== 'master') {
+      setError(`Atenção: Esta solicitação ainda não está liberada para compra (${releaseInfo.badgeLabel}). Obtenha a aprovação necessária antes de marcar como compra realizada, entregue ou em atraso.`);
       return;
     }
 
@@ -887,14 +896,17 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
               label: string;
               shortDesc: string;
             }> = [
-              { key: 'pedido_emitido', label: 'Pedido Emitido', shortDesc: 'Aprovado (3/3)' },
-              { key: 'compra_realizada', label: 'Compra Realizada', shortDesc: 'Faturado / Pago' },
+              { key: 'pedido_emitido', label: 'Pedido Emitido', shortDesc: 'Liberado p/ compra' },
+              { key: 'compra_realizada', label: 'Compra Realizada', shortDesc: 'Comprado • Aguardando entrega' },
+              { key: 'entregue', label: 'Entregue no Setor', shortDesc: 'Concluído • Vai p/ Histórico' },
             ];
             const currentPostIdx = postApprovalSteps.findIndex(s => s.key === status);
             const nextPostStep =
               isApproved && currentPostIdx >= 0 && currentPostIdx < postApprovalSteps.length - 1
                 ? postApprovalSteps[currentPostIdx + 1]
-                : null;
+                : isApproved && status === 'pedido_em_atraso'
+                  ? postApprovalSteps[2]
+                  : null;
 
             return (
               <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/80 space-y-3">
@@ -1004,7 +1016,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                 ) : (
                   /* ETAPA PÓS-APROVAÇÃO: Somente etapas válidas de efetivação e entrega */
                   <div className="space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       {postApprovalSteps.map((step, idx) => {
                         const isActive = status === step.key;
                         const isPassed = currentPostIdx > idx;
