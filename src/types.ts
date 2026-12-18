@@ -125,8 +125,9 @@ export type PurchaseOrderStatus =
   | 'pedido_emitido'              // PO issued
   | 'compra_realizada'            // Purchase completed / paid
   | 'em_transito'                 // Shipped
+  | 'entrega_parcial'             // Partial delivery confirmed by requester
   | 'pedido_em_atraso'            // Purchase order delayed by supplier / past delivery date
-  | 'entregue'                    // Delivered to sector
+  | 'entregue'                    // Delivered completely (Recebido Completo)
   | 'reprovado_aprovadores'       // Reproved by an approver
   | 'cancelado';                  // Cancelled
 
@@ -209,6 +210,10 @@ export interface PurchaseRequest {
   purchasingNotes?: string;
   quotes?: ProductQuote[]; // Múltiplos orçamentos cadastrados pela Central de Compras
   invoices?: InvoiceAttachment[]; // Notas Fiscais e comprovantes anexados
+  deliveryReceiptStatus?: 'parcial' | 'completo';
+  deliveryReceiptNotes?: string;
+  deliveryReceivedAt?: string;
+  deliveryReceivedBy?: string;
   updatedAt: string;
 }
 

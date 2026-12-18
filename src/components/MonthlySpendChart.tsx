@@ -95,7 +95,11 @@ export const MonthlySpendChart: React.FC<MonthlySpendChartProps> = ({
 
   const inProgressPurchases = useMemo(() => {
     return filteredRequests.filter(
-      r => r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'compra_realizada' && r.purchaseStatus !== 'cancelado'
+      r =>
+        r.purchaseStatus !== 'entregue' &&
+        r.purchaseStatus !== 'compra_realizada' &&
+        r.purchaseStatus !== 'entrega_parcial' &&
+        r.purchaseStatus !== 'cancelado'
     ).length;
   }, [filteredRequests]);
 

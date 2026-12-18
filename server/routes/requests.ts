@@ -54,6 +54,10 @@ function mapRowToRequest(row: any) {
     purchasingNotes: row.purchasing_notes,
     quotes: parseJsonSafe(row.quotes, []),
     invoices: parseJsonSafe(row.invoices, []),
+    deliveryReceiptStatus: row.delivery_receipt_status || undefined,
+    deliveryReceiptNotes: row.delivery_receipt_notes || undefined,
+    deliveryReceivedAt: row.delivery_received_at ? new Date(row.delivery_received_at).toISOString() : undefined,
+    deliveryReceivedBy: row.delivery_received_by || undefined,
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString(),
   };
 }
@@ -251,8 +255,12 @@ router.put('/:id', async (req: Request, res: Response) => {
         project = COALESCE($27, project),
         invoices = COALESCE($28, invoices),
         payment_method = COALESCE($29, payment_method),
-        updated_at = $30
-      WHERE id = $31
+        delivery_receipt_status = COALESCE($30, delivery_receipt_status),
+        delivery_receipt_notes = COALESCE($31, delivery_receipt_notes),
+        delivery_received_at = COALESCE($32, delivery_received_at),
+        delivery_received_by = COALESCE($33, delivery_received_by),
+        updated_at = $34
+      WHERE id = $35
       RETURNING *;
     `;
 
@@ -286,6 +294,10 @@ router.put('/:id', async (req: Request, res: Response) => {
       data.project,
       data.invoices ? JSON.stringify(data.invoices) : null,
       data.paymentMethod || null,
+      data.deliveryReceiptStatus ?? null,
+      data.deliveryReceiptNotes ?? null,
+      data.deliveryReceivedAt ?? null,
+      data.deliveryReceivedBy ?? null,
       now,
       id
     ];

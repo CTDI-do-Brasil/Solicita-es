@@ -240,6 +240,22 @@ export function canSendDirectToPurchasing(user?: User | null): boolean {
   );
 }
 
+/**
+ * Regra de confirmação de recebimento de materiais (Parcial ou Recebido Completo):
+ * - Permitido somente para o próprio solicitante da requisição
+ * - Disponível após a compra ser realizada (compra_realizada, em_transito, pedido_em_atraso ou entrega_parcial)
+ */
+export function canRegisterDeliveryReceipt(req?: PurchaseRequest | null, user?: User | null): boolean {
+  if (!user || !req) return false;
+  if (req.requesterId !== user.id) return false;
+  return (
+    req.purchaseStatus === 'compra_realizada' ||
+    req.purchaseStatus === 'em_transito' ||
+    req.purchaseStatus === 'pedido_em_atraso' ||
+    req.purchaseStatus === 'entrega_parcial'
+  );
+}
+
 export const storage = {
   getProjects(): ProjectItem[] {
     return readStoredProjects();
@@ -856,6 +872,39 @@ export const storage = {
       invoices: data.invoices !== undefined ? data.invoices : all[index].invoices,
       approvals: newApprovals,
       updatedAt: new Date().toISOString(),
+    };
+
+    this.saveRequests(all);
+    api.updateRequest(all[index]).catch(() => {});
+    return true;
+  },
+
+  registerDeliveryReceipt(
+    requestId: string,
+    requester: User,
+    receiptType: 'parcial' | 'completo',
+    notes?: string
+  ): boolean {
+    const all = this.getAllRequests();
+    const index = all.findIndex(r => r.id === requestId);
+    if (index === -1) return false;
+
+    const req = all[index];
+    if (!canRegisterDeliveryReceipt(req, requester)) {
+      return false;
+    }
+
+    const now = new Date().toISOString();
+    const trimmedNotes = notes !== undefined ? notes.trim() : '';
+
+    all[index] = {
+      ...req,
+      purchaseStatus: receiptType === 'completo' ? 'entregue' : 'entrega_parcial',
+      deliveryReceiptStatus: receiptType,
+      deliveryReceiptNotes: trimmedNotes || (receiptType === 'completo' ? req.deliveryReceiptNotes : ''),
+      deliveryReceivedAt: now,
+      deliveryReceivedBy: requester.name,
+      updatedAt: now,
     };
 
     this.saveRequests(all);

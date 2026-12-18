@@ -1169,8 +1169,9 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                 <option value="em_cotacao">Em Cotação</option>
                 <option value="pedido_emitido">Pedido Emitido</option>
                 <option value="compra_realizada">Compra Realizada</option>
+                <option value="entrega_parcial">Entrega Parcial</option>
                 <option value="pedido_em_atraso">Pedido em Atraso</option>
-                <option value="entregue">Entregue no Setor</option>
+                <option value="entregue">Recebido Completo</option>
               </select>
 
               {allRequests.length > 0 && (

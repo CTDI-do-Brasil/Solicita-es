@@ -4,6 +4,7 @@ import { storage } from '../storage';
 import { 
   formatCurrency, 
   formatDate, 
+  formatDateTime,
   getPurchaseStatusInfo, 
   getManagerApprovalInfo, 
   getSectorColor,
@@ -43,7 +44,8 @@ import {
   PackageX,
   Lock,
   ShoppingCart,
-  PackageCheck
+  PackageCheck,
+  PackageOpen
 } from 'lucide-react';
 import { VersionControlPanel } from './VersionControlPanel';
 
@@ -73,6 +75,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
   const isActivePrePurchase = (r: PurchaseRequest) =>
     r.purchaseStatus !== 'compra_realizada' &&
     r.purchaseStatus !== 'em_transito' &&
+    r.purchaseStatus !== 'entrega_parcial' &&
     r.purchaseStatus !== 'pedido_em_atraso' &&
     r.purchaseStatus !== 'entregue' &&
     r.purchaseStatus !== 'cancelado';
@@ -82,6 +85,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
       r.purchaseStatus === 'pedido_emitido' ||
       r.purchaseStatus === 'compra_realizada' ||
       r.purchaseStatus === 'em_transito' ||
+      r.purchaseStatus === 'entrega_parcial' ||
       r.purchaseStatus === 'pedido_em_atraso' ||
       r.purchaseStatus === 'entregue' ||
       r.purchaseStatus === 'cancelado' ||
@@ -106,6 +110,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
   const isPurchasedInProgress = (r: PurchaseRequest) =>
     r.purchaseStatus === 'compra_realizada' ||
     r.purchaseStatus === 'em_transito' ||
+    r.purchaseStatus === 'entrega_parcial' ||
     r.purchaseStatus === 'pedido_em_atraso';
 
   const isHistoryCompleted = (r: PurchaseRequest) =>
@@ -830,8 +835,9 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                   <option value="em_aprovacao">Em Aprovação Diretoria</option>
                   <option value="pedido_emitido">Pedido de Compra Emitido</option>
                   <option value="compra_realizada">Compra Realizada</option>
+                  <option value="entrega_parcial">📦 Entrega Parcial</option>
                   <option value="em_transito">Em Trânsito / Transporte</option>
-                  <option value="entregue">Entregue no Setor</option>
+                  <option value="entregue">Recebido Completo</option>
                 </select>
               </div>
 
@@ -883,6 +889,8 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                         ? 'border-rose-400 ring-2 ring-rose-100 shadow-sm'
                         : delayInfo.isDelayed || approverDelayInfo.isDelayed
                         ? 'border-rose-300 ring-2 ring-rose-100 shadow-sm'
+                        : req.purchaseStatus === 'entrega_parcial'
+                        ? 'border-amber-300 ring-1 ring-amber-100 hover:border-amber-500 hover:shadow-md'
                         : isPurchasedInProgress(req)
                         ? 'border-cyan-300 hover:border-cyan-500 hover:shadow-md'
                         : isRequestReleasedWaitingPurchase(req)
@@ -968,21 +976,56 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                           </div>
                         )}
 
+                        {/* Callout de Entrega Parcial (Permanece em Compras Realizadas até Recebido Completo) */}
+                        {req.purchaseStatus === 'entrega_parcial' && (
+                          <div 
+                            id={`callout-entrega-parcial-${req.id}`}
+                            className="p-2.5 bg-amber-50/90 rounded-xl border border-amber-300 text-xs text-amber-950 mt-1 flex items-start justify-between gap-2 shadow-2xs"
+                          >
+                            <div className="flex items-start gap-2 min-w-0">
+                              <PackageOpen className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <span>
+                                  <strong>Entrega Parcial:</strong> Registrada
+                                  {req.deliveryReceivedBy ? ` por ${req.deliveryReceivedBy}` : ''}
+                                  {req.deliveryReceivedAt ? ` em ${formatDateTime(req.deliveryReceivedAt)}` : ''}. Aguardando recebimento completo para mover ao Histórico.
+                                </span>
+                                {req.deliveryReceiptNotes && (
+                                  <p className="text-amber-900 mt-1 whitespace-pre-line font-medium">
+                                    Obs.: {req.deliveryReceiptNotes}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 bg-amber-200/90 px-2 py-0.5 rounded border border-amber-400 shrink-0">
+                              Entrega Parcial
+                            </span>
+                          </div>
+                        )}
+
                         {/* Callout de Pedido Entregue (Histórico) */}
                         {req.purchaseStatus === 'entregue' && (
                           <div 
                             id={`callout-compra-concluida-${req.id}`}
-                            className="p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-300 text-xs text-emerald-950 mt-1 flex items-center justify-between gap-2 shadow-2xs"
+                            className="p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-300 text-xs text-emerald-950 mt-1 flex items-start justify-between gap-2 shadow-2xs"
                           >
-                            <div className="flex items-center gap-2">
-                              <PackageCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                              <span>
-                                <strong>Entregue no Setor:</strong> Compra finalizada e arquivada no Histórico de Compras.
-                                {req.purchaseOrderNumber ? ` (OC: ${req.purchaseOrderNumber})` : ''}
-                                {req.invoices && req.invoices.length > 0
-                                  ? ` • ${req.invoices.length} ${req.invoices.length === 1 ? 'NF anexada' : 'NFs anexadas'}`
-                                  : ''}
-                              </span>
+                            <div className="flex items-start gap-2 min-w-0">
+                              <PackageCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <span>
+                                  <strong>Recebido Completo:</strong> Compra finalizada e arquivada no Histórico de Compras
+                                  {req.deliveryReceivedBy ? ` (confirmado por ${req.deliveryReceivedBy}${req.deliveryReceivedAt ? ` em ${formatDateTime(req.deliveryReceivedAt)}` : ''})` : ''}.
+                                  {req.purchaseOrderNumber ? ` (OC: ${req.purchaseOrderNumber})` : ''}
+                                  {req.invoices && req.invoices.length > 0
+                                    ? ` • ${req.invoices.length} ${req.invoices.length === 1 ? 'NF anexada' : 'NFs anexadas'}`
+                                    : ''}
+                                </span>
+                                {req.deliveryReceiptNotes && (
+                                  <p className="text-emerald-900 mt-1 whitespace-pre-line">
+                                    Obs.: {req.deliveryReceiptNotes}
+                                  </p>
+                                )}
+                              </div>
                             </div>
                             <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-900 bg-emerald-200/90 px-2 py-0.5 rounded border border-emerald-400 shrink-0">
                               Histórico

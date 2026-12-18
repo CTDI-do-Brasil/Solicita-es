@@ -265,6 +265,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     request.purchaseStatus === 'pedido_emitido' ||
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'em_transito' ||
+    request.purchaseStatus === 'entrega_parcial' ||
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue';
 
@@ -273,6 +274,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
       if (
         request.purchaseStatus === 'compra_realizada' ||
         request.purchaseStatus === 'em_transito' ||
+        request.purchaseStatus === 'entrega_parcial' ||
         request.purchaseStatus === 'pedido_em_atraso' ||
         request.purchaseStatus === 'entregue' ||
         request.purchaseStatus === 'cancelado'
@@ -898,13 +900,13 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
             }> = [
               { key: 'pedido_emitido', label: 'Pedido Emitido', shortDesc: 'Liberado p/ compra' },
               { key: 'compra_realizada', label: 'Compra Realizada', shortDesc: 'Comprado • Aguardando entrega' },
-              { key: 'entregue', label: 'Entregue no Setor', shortDesc: 'Concluído • Vai p/ Histórico' },
+              { key: 'entregue', label: 'Recebido Completo', shortDesc: 'Concluído • Vai p/ Histórico' },
             ];
             const currentPostIdx = postApprovalSteps.findIndex(s => s.key === status);
             const nextPostStep =
               isApproved && currentPostIdx >= 0 && currentPostIdx < postApprovalSteps.length - 1
                 ? postApprovalSteps[currentPostIdx + 1]
-                : isApproved && status === 'pedido_em_atraso'
+                : isApproved && (status === 'pedido_em_atraso' || status === 'entrega_parcial')
                   ? postApprovalSteps[2]
                   : null;
 

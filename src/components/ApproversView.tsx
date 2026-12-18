@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, ProductQuote } from '../types';
-import { storage } from '../storage';
+import { storage, canRegisterDeliveryReceipt } from '../storage';
 import {
   formatCurrency,
   formatDate,
@@ -45,8 +45,11 @@ import {
   X,
   Package,
   ExternalLink,
-  SkipForward
+  SkipForward,
+  PackageCheck,
+  PackageOpen
 } from 'lucide-react';
+import { DeliveryReceiptModal } from './DeliveryReceiptModal';
 
 const dedupeListText = (raw?: string, sep: string = ' | '): string => {
   if (!raw) return '';
@@ -104,6 +107,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
   // Manager rejection modal state (when approving/rejecting as Sector Manager)
   const [managerRejectionModalReq, setManagerRejectionModalReq] = useState<PurchaseRequest | null>(null);
   const [managerRejectionReason, setManagerRejectionReason] = useState('');
+  const [receiptModalReq, setReceiptModalReq] = useState<PurchaseRequest | null>(null);
 
   // Fetch all requests and absence config
   const allRequests = useMemo(() => {
@@ -1282,13 +1286,38 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                               {req.totalPrice ? formatCurrency(req.totalPrice) : <span className="text-slate-400 text-xs font-normal">Aguardando cotação</span>}
                             </td>
                             <td className="py-3 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => onSelectRequest(req)}
-                                className="px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer"
-                              >
-                                Detalhes
-                              </button>
+                              <div className="inline-flex items-center gap-1.5">
+                                {canRegisterDeliveryReceipt(req, currentUser) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setReceiptModalReq(req)}
+                                    className={`px-2.5 py-1 text-xs font-bold text-white rounded-lg transition-colors inline-flex items-center gap-1 cursor-pointer ${
+                                      req.purchaseStatus === 'entrega_parcial'
+                                        ? 'bg-amber-500 hover:bg-amber-600'
+                                        : 'bg-emerald-600 hover:bg-emerald-700'
+                                    }`}
+                                  >
+                                    {req.purchaseStatus === 'entrega_parcial' ? (
+                                      <>
+                                        <PackageOpen className="w-3 h-3" />
+                                        <span>Atualizar Recebimento</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <PackageCheck className="w-3 h-3" />
+                                        <span>Recebimento</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectRequest(req)}
+                                  className="px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer"
+                                >
+                                  Detalhes
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1455,6 +1484,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                         {(currentStep === 'concluido' ||
                           req.purchaseStatus === 'compra_realizada' ||
                           req.purchaseStatus === 'pedido_emitido' ||
+                          req.purchaseStatus === 'entrega_parcial' ||
                           req.purchaseStatus === 'entregue') && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" />
@@ -1519,6 +1549,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       req.purchaseStatus === 'compra_realizada' ||
                       req.purchaseStatus === 'pedido_emitido' ||
                       req.purchaseStatus === 'em_transito' ||
+                      req.purchaseStatus === 'entrega_parcial' ||
                       req.purchaseStatus === 'entregue' ||
                       req.purchaseStatus === 'reprovado_aprovadores' ||
                       req.purchaseStatus === 'cancelado';
@@ -2200,6 +2231,24 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {receiptModalReq && (
+        <DeliveryReceiptModal
+          request={receiptModalReq}
+          currentUser={currentUser}
+          onClose={() => setReceiptModalReq(null)}
+          onConfirmed={(receiptType) => {
+            const code = receiptModalReq.code;
+            setReceiptModalReq(null);
+            setActionSuccessMsg(
+              receiptType === 'completo'
+                ? `Recebido Completo confirmado para ${code}!`
+                : `Entrega Parcial registrada para ${code}.`
+            );
+            setTimeout(() => setActionSuccessMsg(''), 5000);
+          }}
+        />
       )}
 
     </div>

@@ -82,6 +82,10 @@ ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_deadline VARCHAR
 ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS quotes JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS project VARCHAR(100);
 ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS invoices JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_receipt_status VARCHAR(30);
+ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_receipt_notes TEXT;
+ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_received_at TIMESTAMPTZ;
+ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_received_by VARCHAR(255);
 
 -- 4. TABELA DE REVISORES DE RELEASE
 CREATE TABLE IF NOT EXISTS version_reviewers (

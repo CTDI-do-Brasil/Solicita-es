@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { User, PurchaseRequest, SectorType, ProjectType } from '../types';
-import { storage } from '../storage';
+import { storage, canRegisterDeliveryReceipt } from '../storage';
 import { 
   formatCurrency, 
   formatDate, 
+  formatDateTime,
   getPurchaseStatusInfo, 
   getLatestRequestStatusInfo,
   getManagerApprovalInfo, 
@@ -31,6 +32,8 @@ import {
   AlertCircle,
   AlertTriangle,
   PackageX,
+  PackageCheck,
+  PackageOpen,
   ChevronDown,
   ChevronUp,
   Layers,
@@ -40,6 +43,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { VersionControlPanel } from './VersionControlPanel';
+import { DeliveryReceiptModal } from './DeliveryReceiptModal';
 
 interface SectorViewProps {
   currentUser: User;
@@ -66,6 +70,7 @@ export const SectorView: React.FC<SectorViewProps> = ({
   const [dashboardScope, setDashboardScope] = useState<'setor' | 'consolidado'>('setor');
   const [localVersion, setLocalVersion] = useState(0);
   const [approvalFeedback, setApprovalFeedback] = useState<string | null>(null);
+  const [receiptModalReq, setReceiptModalReq] = useState<PurchaseRequest | null>(null);
 
   // STRICT ISOLATION: Get only requests belonging to this user's sector
   const sectorRequests = useMemo(() => {
@@ -533,8 +538,9 @@ export const SectorView: React.FC<SectorViewProps> = ({
                     <option value="em_cotacao">Em Cotação com Fornecedores</option>
                     <option value="pedido_emitido">Pedido de Compra Emitido</option>
                     <option value="compra_realizada">Compra Realizada</option>
+                    <option value="entrega_parcial">Entrega Parcial</option>
                     <option value="pedido_em_atraso">🚨 Pedidos em Atraso</option>
-                    <option value="entregue">Entregue no Setor</option>
+                    <option value="entregue">Recebido Completo</option>
                     <option value="com_valor">Com Valor Faturado (R$)</option>
                   </select>
                 </div>
@@ -613,6 +619,8 @@ export const SectorView: React.FC<SectorViewProps> = ({
                     className={`bg-white p-5 rounded-2xl border transition-all cursor-pointer group ${
                       delayInfo.isDelayed || approverDelayInfo.isDelayed
                         ? 'border-rose-300 ring-2 ring-rose-100 shadow-sm'
+                        : req.purchaseStatus === 'entrega_parcial'
+                        ? 'border-amber-300 ring-1 ring-amber-100 hover:border-amber-500 hover:shadow-md'
                         : releaseInfo.isReleased && req.purchaseStatus !== 'compra_realizada' && req.purchaseStatus !== 'entregue'
                         ? 'border-emerald-200 hover:border-emerald-500 hover:shadow-md'
                         : 'border-slate-200 hover:border-indigo-400 hover:shadow-md'
@@ -715,6 +723,46 @@ export const SectorView: React.FC<SectorViewProps> = ({
                             Prioridade: <strong className="text-slate-800 capitalize">{req.priority}</strong>
                           </span>
                         </div>
+
+                        {req.purchaseStatus === 'entrega_parcial' && (
+                          <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
+                            <PackageOpen className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            <div className="min-w-0">
+                              <span className="font-bold">Entrega Parcial registrada</span>
+                              {req.deliveryReceivedAt && (
+                                <span className="text-amber-800">
+                                  {' '}em {formatDateTime(req.deliveryReceivedAt)}
+                                  {req.deliveryReceivedBy ? ` por ${req.deliveryReceivedBy}` : ''}
+                                </span>
+                              )}
+                              {req.deliveryReceiptNotes && (
+                                <p className="text-amber-900 mt-0.5 whitespace-pre-line">
+                                  {req.deliveryReceiptNotes}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {req.purchaseStatus === 'entregue' && (req.deliveryReceiptNotes || req.deliveryReceivedBy) && (
+                          <div className="mt-2 p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-950 flex items-start gap-2">
+                            <PackageCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <div className="min-w-0">
+                              <span className="font-bold">Recebido Completo</span>
+                              {req.deliveryReceivedAt && (
+                                <span className="text-emerald-800">
+                                  {' '}em {formatDateTime(req.deliveryReceivedAt)}
+                                  {req.deliveryReceivedBy ? ` por ${req.deliveryReceivedBy}` : ''}
+                                </span>
+                              )}
+                              {req.deliveryReceiptNotes && (
+                                <p className="text-emerald-900 mt-0.5 whitespace-pre-line">
+                                  {req.deliveryReceiptNotes}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Right: Value Reflected by Compras + Action */}
@@ -779,9 +827,43 @@ export const SectorView: React.FC<SectorViewProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <div className="flex items-center text-xs font-semibold text-indigo-600 group-hover:translate-x-0.5 transition-transform">
-                            <span>Ver Detalhes</span>
-                            <ChevronRight className="w-4 h-4" />
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            {canRegisterDeliveryReceipt(req, currentUser) && (
+                              <button
+                                id={`sector-register-receipt-${req.id}`}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setReceiptModalReq(req);
+                                }}
+                                title={
+                                  req.purchaseStatus === 'entrega_parcial'
+                                    ? 'Atualizar recebimento (Parcial ou Recebido Completo)'
+                                    : 'Registrar chegada dos materiais (Parcial ou Completo)'
+                                }
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer ${
+                                  req.purchaseStatus === 'entrega_parcial'
+                                    ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                }`}
+                              >
+                                {req.purchaseStatus === 'entrega_parcial' ? (
+                                  <>
+                                    <PackageOpen className="w-3.5 h-3.5" />
+                                    <span>Atualizar Recebimento</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <PackageCheck className="w-3.5 h-3.5" />
+                                    <span>Registrar Recebimento</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                            <div className="flex items-center text-xs font-semibold text-indigo-600 group-hover:translate-x-0.5 transition-transform">
+                              <span>Ver Detalhes</span>
+                              <ChevronRight className="w-4 h-4" />
+                            </div>
                           </div>
                         )}
 
@@ -849,6 +931,25 @@ export const SectorView: React.FC<SectorViewProps> = ({
 
         </main>
       </div>
+
+      {receiptModalReq && (
+        <DeliveryReceiptModal
+          request={receiptModalReq}
+          currentUser={currentUser}
+          onClose={() => setReceiptModalReq(null)}
+          onConfirmed={(receiptType) => {
+            const code = receiptModalReq.code;
+            setReceiptModalReq(null);
+            setApprovalFeedback(
+              receiptType === 'completo'
+                ? `✓ Recebimento Completo confirmado para a solicitação ${code}! Pedido movido para o Histórico de Compras.`
+                : `✓ Entrega Parcial registrada para a solicitação ${code}. O pedido permanece em Compras Realizadas com selo de Entrega Parcial.`
+            );
+            setTimeout(() => setApprovalFeedback(null), 6000);
+            setLocalVersion(v => v + 1);
+          }}
+        />
+      )}
 
     </div>
   );

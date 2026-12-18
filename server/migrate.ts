@@ -56,6 +56,10 @@ export async function runAutoMigrations() {
       ALTER TABLE purchase_requests DROP CONSTRAINT IF EXISTS purchase_requests_requester_id_fkey;
       ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS payment_method VARCHAR(255);
       ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS invoices JSONB DEFAULT '[]'::jsonb;
+      ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_receipt_status VARCHAR(30);
+      ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_receipt_notes TEXT;
+      ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_received_at TIMESTAMPTZ;
+      ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_received_by VARCHAR(255);
 
       -- Garantir colunas de função acumulada de Aprovador na tabela users
       ALTER TABLE users ADD COLUMN IF NOT EXISTS is_approver BOOLEAN NOT NULL DEFAULT false;

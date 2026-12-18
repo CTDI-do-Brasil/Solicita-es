@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { PurchaseRequest, User, ApproverName } from '../types';
-import { storage } from '../storage';
+import { storage, canRegisterDeliveryReceipt } from '../storage';
 import { 
   formatCurrency, 
   formatDate, 
@@ -37,6 +37,8 @@ import {
   BellRing,
   AlertCircle,
   Package,
+  PackageCheck,
+  PackageOpen,
   ShieldCheck,
   Lock,
   CreditCard,
@@ -45,6 +47,7 @@ import {
   CheckCheck,
   Trash2
 } from 'lucide-react';
+import { DeliveryReceiptModal } from './DeliveryReceiptModal';
 
 interface OrderDetailsModalProps {
   request: PurchaseRequest;
@@ -69,6 +72,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [actionError, setActionError] = useState('');
   const [approverNotes, setApproverNotes] = useState('');
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
 
   useEffect(() => {
     setRequest(propRequest);
@@ -106,6 +110,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     request.purchaseStatus === 'pedido_emitido' ||
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'em_transito' ||
+    request.purchaseStatus === 'entrega_parcial' ||
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue';
 
@@ -220,9 +225,15 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
       date: request.purchaseDate ? formatDate(request.purchaseDate) : '-' 
     },
     { 
-      label: 'Entregue', 
+      label: 'Recebido Completo', 
       done: statusInfo.step >= 6,
-      date: request.expectedDeliveryDate ? formatDate(request.expectedDeliveryDate) : '-' 
+      date: request.purchaseStatus === 'entrega_parcial'
+        ? 'Entrega Parcial'
+        : request.purchaseStatus === 'entregue' && request.deliveryReceivedAt
+          ? formatDate(request.deliveryReceivedAt)
+          : request.expectedDeliveryDate
+            ? formatDate(request.expectedDeliveryDate)
+            : '-' 
     },
   ];
 
@@ -1357,6 +1368,48 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             </div>
           )}
 
+          {/* Registro de Recebimento de Materiais (Parcial / Recebido Completo) */}
+          {(request.purchaseStatus === 'entrega_parcial' ||
+            (request.purchaseStatus === 'entregue' && (request.deliveryReceiptNotes || request.deliveryReceivedBy))) && (
+            <div
+              className={`p-4 rounded-xl border space-y-1.5 ${
+                request.purchaseStatus === 'entrega_parcial'
+                  ? 'bg-amber-50 border-amber-300 text-amber-950'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
+                  {request.purchaseStatus === 'entrega_parcial' ? (
+                    <PackageOpen className="w-4 h-4 text-amber-700 shrink-0" />
+                  ) : (
+                    <PackageCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                  )}
+                  <span>
+                    {request.purchaseStatus === 'entrega_parcial'
+                      ? 'Entrega Parcial Registrada pelo Solicitante'
+                      : 'Recebido Completo Confirmado'}
+                  </span>
+                </div>
+                {request.deliveryReceivedAt && (
+                  <span className="text-[11px] font-medium opacity-80">
+                    {formatDateTime(request.deliveryReceivedAt)}
+                  </span>
+                )}
+              </div>
+              {request.deliveryReceivedBy && (
+                <div className="text-xs">
+                  Registrado por: <strong>{request.deliveryReceivedBy}</strong>
+                </div>
+              )}
+              {request.deliveryReceiptNotes && (
+                <div className="text-xs bg-white/80 border border-black/10 rounded-lg p-2.5 whitespace-pre-line">
+                  {request.deliveryReceiptNotes}
+                </div>
+              )}
+            </div>
+          )}
+
         </div>
 
         {/* Footer */}
@@ -1370,6 +1423,29 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             )}
           </div>
           <div className="flex items-center gap-2">
+            {canRegisterDeliveryReceipt(request, currentUser) && (
+              <button
+                type="button"
+                onClick={() => setShowReceiptModal(true)}
+                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 text-white cursor-pointer ${
+                  request.purchaseStatus === 'entrega_parcial'
+                    ? 'bg-amber-500 hover:bg-amber-600'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {request.purchaseStatus === 'entrega_parcial' ? (
+                  <>
+                    <PackageOpen className="w-3.5 h-3.5" />
+                    <span>Atualizar Recebimento</span>
+                  </>
+                ) : (
+                  <>
+                    <PackageCheck className="w-3.5 h-3.5" />
+                    <span>Registrar Recebimento</span>
+                  </>
+                )}
+              </button>
+            )}
             {onDeleteRequest && (
               <button
                 type="button"
@@ -1417,6 +1493,22 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
         </div>
 
       </div>
+
+      {showReceiptModal && (
+        <DeliveryReceiptModal
+          request={request}
+          currentUser={currentUser}
+          onClose={() => setShowReceiptModal(false)}
+          onConfirmed={() => {
+            setShowReceiptModal(false);
+            const updated = storage.getRequestById(request.id);
+            if (updated) {
+              setRequest(updated);
+            }
+            onStatusChanged();
+          }}
+        />
+      )}
     </div>
   );
 };

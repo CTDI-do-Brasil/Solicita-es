@@ -114,6 +114,14 @@ export function getPurchaseStatusInfo(status: PurchaseOrderStatus): {
         borderClass: 'border-teal-200',
         step: 5,
       };
+    case 'entrega_parcial':
+      return {
+        label: 'Entrega Parcial',
+        colorClass: 'text-amber-900',
+        bgClass: 'bg-amber-100',
+        borderClass: 'border-amber-300',
+        step: 5,
+      };
     case 'pedido_em_atraso':
       return {
         label: 'Pedido em Atraso',
@@ -124,7 +132,7 @@ export function getPurchaseStatusInfo(status: PurchaseOrderStatus): {
       };
     case 'entregue':
       return {
-        label: 'Entregue no Setor',
+        label: 'Recebido Completo',
         colorClass: 'text-green-800',
         bgClass: 'bg-green-100',
         borderClass: 'border-green-300',
@@ -207,8 +215,14 @@ export function getLatestRequestStatusInfo(req: PurchaseRequest): {
   // 5. Subsequent purchasing fulfillment stages
   if (req.purchaseStatus === 'entregue') {
     return {
-      label: 'Entregue no Setor',
+      label: 'Recebido Completo',
       badgeClass: 'bg-green-100 text-green-900 border-green-300 font-semibold',
+    };
+  }
+  if (req.purchaseStatus === 'entrega_parcial') {
+    return {
+      label: 'Entrega Parcial',
+      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300 font-bold',
     };
   }
   if (req.purchaseStatus === 'pedido_em_atraso') {
@@ -715,6 +729,7 @@ export function getRequestDelayInfo(request?: {
     request.purchaseStatus === 'pedido_emitido' ||
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'em_transito' ||
+    request.purchaseStatus === 'entrega_parcial' ||
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue' ||
     request.purchaseStatus === 'reprovado_aprovadores' ||
@@ -898,7 +913,8 @@ export function isOrderDelayed(request?: PurchaseRequest | null): boolean {
   const isPurchased =
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'pedido_emitido' ||
-    request.purchaseStatus === 'em_transito';
+    request.purchaseStatus === 'em_transito' ||
+    request.purchaseStatus === 'entrega_parcial';
 
   if (!isPurchased) {
     return false;
@@ -1209,7 +1225,9 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
 
     if (isApprovalChainCompleted(ap)) {
       const isFinished =
-        request.purchaseStatus === 'compra_realizada' || request.purchaseStatus === 'entregue';
+        request.purchaseStatus === 'compra_realizada' ||
+        request.purchaseStatus === 'entrega_parcial' ||
+        request.purchaseStatus === 'entregue';
       const summary = getApprovalsSummaryText(ap);
       return {
         isReleased: true,
@@ -1254,6 +1272,7 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
   if (
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'em_transito' ||
+    request.purchaseStatus === 'entrega_parcial' ||
     request.purchaseStatus === 'entregue'
   ) {
     return {
@@ -1322,6 +1341,7 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
 export function isRequestWaitingQuote(request: PurchaseRequest): boolean {
   if (
     request.purchaseStatus === 'compra_realizada' ||
+    request.purchaseStatus === 'entrega_parcial' ||
     request.purchaseStatus === 'entregue' ||
     request.purchaseStatus === 'cancelado' ||
     request.purchaseStatus === 'pedido_emitido' ||
