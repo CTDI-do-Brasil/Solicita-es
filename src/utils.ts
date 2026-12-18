@@ -196,7 +196,7 @@ export function getLatestRequestStatusInfo(req: PurchaseRequest): {
     const cur = req.approvals?.currentApprover;
     if (cur === 'Fernando' || cur === 'Eduardo' || cur === 'Luiz') {
       return {
-        label: `Aguardando Alçada (${cur})`,
+        label: `Aguardando aprovação - ${cur}`,
         badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
       };
     }
@@ -207,7 +207,7 @@ export function getLatestRequestStatusInfo(req: PurchaseRequest): {
       };
     }
     return {
-      label: 'Em Aprovação da Diretoria',
+      label: 'Aguardando aprovação',
       badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
     };
   }
@@ -1245,11 +1245,11 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
       return {
         isReleased: false,
         status: 'aguardando_alcada',
-        badgeLabel: `Aguardando Alçada (${ap.currentApprover})`,
+        badgeLabel: `Aguardando aprovação - ${ap.currentApprover}`,
         badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
         dotColor: 'bg-purple-500',
-        title: `Em Aprovação da Diretoria (Na vez de ${ap.currentApprover})`,
-        description: `Enviada para aprovação da diretoria. Na vez de ${ap.currentApprover}. Não liberada para compra ainda.`,
+        title: `Aguardando aprovação - ${ap.currentApprover}`,
+        description: `Enviada para aprovação. Na vez de ${ap.currentApprover}. Não liberada para compra ainda.`,
         approvalStageText: `Na vez de ${ap.currentApprover}`,
       };
     }
@@ -1260,12 +1260,12 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
     return {
       isReleased: false,
       status: 'aguardando_alcada',
-      badgeLabel: 'Em Aprovação da Diretoria',
+      badgeLabel: 'Aguardando aprovação',
       badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
       dotColor: 'bg-purple-500',
-      title: 'Em Aprovação da Diretoria',
-      description: 'Solicitação aguardando avaliação pela alçada de aprovadores.',
-      approvalStageText: 'Aguardando Diretoria',
+      title: 'Aguardando aprovação',
+      description: 'Solicitação aguardando avaliação pelos aprovadores.',
+      approvalStageText: 'Aguardando aprovação',
     };
   }
 

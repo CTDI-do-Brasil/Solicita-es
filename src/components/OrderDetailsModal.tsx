@@ -267,15 +267,17 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 >
                   {releaseInfo.isReleased ? (
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                  ) : (
+                  ) : releaseInfo.status !== 'aguardando_alcada' ? (
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                  )}
+                  ) : null}
                   <span>{releaseInfo.badgeLabel}</span>
                 </span>
 
-                <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${statusInfo.bgClass} ${statusInfo.colorClass} ${statusInfo.borderClass}`}>
-                  {statusInfo.label}
-                </span>
+                {releaseInfo.status !== 'aguardando_alcada' && request.purchaseStatus !== 'em_aprovacao' && (
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${statusInfo.bgClass} ${statusInfo.colorClass} ${statusInfo.borderClass}`}>
+                    {statusInfo.label}
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
                 Criado em {formatDateTime(request.createdAt)} por <strong>{request.requesterName}</strong>

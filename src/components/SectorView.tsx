@@ -649,18 +649,20 @@ export const SectorView: React.FC<SectorViewProps> = ({
                           >
                             {releaseInfo.isReleased ? (
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                            ) : (
+                            ) : releaseInfo.status !== 'aguardando_alcada' ? (
                               <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                            )}
+                            ) : null}
                             <span>{releaseInfo.badgeLabel}</span>
                           </span>
 
                           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${approvalInfo.badgeClass}`}>
                             Gestor: {approvalInfo.label}
                           </span>
-                          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${statusInfo.bgClass} ${statusInfo.colorClass} ${statusInfo.borderClass}`}>
-                            {statusInfo.label}
-                          </span>
+                          {releaseInfo.status !== 'aguardando_alcada' && req.purchaseStatus !== 'em_aprovacao' && (
+                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${statusInfo.bgClass} ${statusInfo.colorClass} ${statusInfo.borderClass}`}>
+                              {statusInfo.label}
+                            </span>
+                          )}
                           {delayInfo.isDelayed && (
                             <span 
                               id={`sector-badge-atraso-${req.id}`}
