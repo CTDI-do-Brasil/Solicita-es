@@ -679,6 +679,23 @@ export function getProjectColor(project?: ProjectType | string): {
   }
 }
 
+/**
+ * Indica se a compra já foi efetivamente realizada (faturada) e deve compor
+ * os totalizadores financeiros ("Total Faturado", "Gasto Faturado" e dashboards de gastos).
+ */
+export function isPurchaseCompletedForBilling(request?: {
+  purchaseStatus?: string;
+} | null): boolean {
+  if (!request?.purchaseStatus) return false;
+  return (
+    request.purchaseStatus === 'compra_realizada' ||
+    request.purchaseStatus === 'em_transito' ||
+    request.purchaseStatus === 'entrega_parcial' ||
+    request.purchaseStatus === 'pedido_em_atraso' ||
+    request.purchaseStatus === 'entregue'
+  );
+}
+
 export function hasValidQuoteBudget(request?: {
   totalPrice?: number;
   quotes?: Array<{ totalPrice?: number }>;

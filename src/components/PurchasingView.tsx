@@ -13,6 +13,7 @@ import {
   getApproverDelayInfo,
   getRequestPurchaseReleaseInfo,
   isRequestWaitingQuote,
+  isPurchaseCompletedForBilling,
   isOrderDelayed
 } from '../utils';
 import { MonthlySpendChart } from './MonthlySpendChart';
@@ -144,9 +145,11 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestsVersion]);
 
-  // Key metrics
+  // Key metrics (somente compras efetivamente realizadas / faturadas)
   const totalGlobalSpent = useMemo(() => {
-    return allRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
+    return allRequests
+      .filter(r => isPurchaseCompletedForBilling(r))
+      .reduce((acc, r) => acc + (r.totalPrice || 0), 0);
   }, [allRequests]);
 
   // Solicitações ativas em andamento (fila pré-compra: pendentes, em cotação, em aprovação ou liberadas para compra)
@@ -203,7 +206,9 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
 
   const selectedSectorTotalSpent = useMemo(() => {
     const list = selectedSector === 'Todos' ? allRequests : allRequests.filter(r => r.sector === selectedSector);
-    return list.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
+    return list
+      .filter(r => isPurchaseCompletedForBilling(r))
+      .reduce((acc, r) => acc + (r.totalPrice || 0), 0);
   }, [allRequests, selectedSector]);
 
   // Filter requests

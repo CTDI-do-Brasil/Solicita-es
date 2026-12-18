@@ -13,7 +13,8 @@ import {
   PROJECT_COLOR_KEYS,
   pickAutoProjectColor,
   getLatestRequestStatusInfo,
-  isOrderDelayed
+  isOrderDelayed,
+  isPurchaseCompletedForBilling
 } from '../utils';
 import { 
   ShieldAlert, 
@@ -286,9 +287,11 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     });
   };
 
-  // Metrics
+  // Metrics (somente compras efetivamente realizadas / faturadas)
   const totalGlobalSpent = useMemo(() => {
-    return allRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
+    return allRequests
+      .filter(r => isPurchaseCompletedForBilling(r))
+      .reduce((acc, r) => acc + (r.totalPrice || 0), 0);
   }, [allRequests]);
 
   const pendingApprovalsCount = useMemo(() => {
@@ -1731,7 +1734,9 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               const secUsers = users.filter(u => u.sector === sec);
               const secRequests = allRequests.filter(r => r.sector === sec);
               const secPending = secRequests.filter(r => r.managerApprovalStatus === 'pendente').length;
-              const secSpent = secRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
+              const secSpent = secRequests
+                .filter(r => isPurchaseCompletedForBilling(r))
+                .reduce((acc, r) => acc + (r.totalPrice || 0), 0);
               const secManager = secUsers.find(u => u.role === 'gestor');
               const secColor = getSectorColor(sec);
 

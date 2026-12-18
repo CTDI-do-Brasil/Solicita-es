@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { PurchaseRequest, SectorType } from '../types';
-import { formatCurrency, getSectorColor } from '../utils';
+import { formatCurrency, getSectorColor, isPurchaseCompletedForBilling } from '../utils';
 import { 
   BarChart3, 
   TrendingUp, 
@@ -67,7 +67,7 @@ export const MonthlySpendChart: React.FC<MonthlySpendChartProps> = ({
       const mm = String(d.getMonth() + 1).padStart(2, '0');
       const key = `${yyyy}-${mm}`;
 
-      if (r.totalPrice && r.totalPrice > 0) {
+      if (isPurchaseCompletedForBilling(r) && r.totalPrice && r.totalPrice > 0) {
         if (!map[key]) {
           map[key] = { key, label: `${monthNames[mm] || mm}/${String(yyyy).slice(2)}`, total: 0, count: 0 };
         }
@@ -84,22 +84,23 @@ export const MonthlySpendChart: React.FC<MonthlySpendChartProps> = ({
     return max;
   }, [monthlyData]);
 
-  // Overall metrics
+  // Overall metrics (somente compras efetivamente realizadas / faturadas)
   const totalSpent = useMemo(() => {
-    return filteredRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
+    return filteredRequests
+      .filter(r => isPurchaseCompletedForBilling(r))
+      .reduce((acc, r) => acc + (r.totalPrice || 0), 0);
   }, [filteredRequests]);
 
   const completedPurchases = useMemo(() => {
-    return filteredRequests.filter(r => r.totalPrice && r.totalPrice > 0).length;
+    return filteredRequests.filter(r => isPurchaseCompletedForBilling(r) && r.totalPrice && r.totalPrice > 0).length;
   }, [filteredRequests]);
 
   const inProgressPurchases = useMemo(() => {
     return filteredRequests.filter(
       r =>
-        r.purchaseStatus !== 'entregue' &&
-        r.purchaseStatus !== 'compra_realizada' &&
-        r.purchaseStatus !== 'entrega_parcial' &&
-        r.purchaseStatus !== 'cancelado'
+        !isPurchaseCompletedForBilling(r) &&
+        r.purchaseStatus !== 'cancelado' &&
+        r.purchaseStatus !== 'reprovado_aprovadores'
     ).length;
   }, [filteredRequests]);
 
@@ -109,7 +110,7 @@ export const MonthlySpendChart: React.FC<MonthlySpendChartProps> = ({
   const sectorBreakdown = useMemo(() => {
     const map: Record<string, { sector: SectorType; total: number; count: number }> = {};
     filteredRequests.forEach(r => {
-      if (r.totalPrice && r.totalPrice > 0) {
+      if (isPurchaseCompletedForBilling(r) && r.totalPrice && r.totalPrice > 0) {
         if (!map[r.sector]) {
           map[r.sector] = { sector: r.sector, total: 0, count: 0 };
         }

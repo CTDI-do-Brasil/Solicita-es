@@ -13,6 +13,7 @@ import {
   getRequestDelayInfo,
   getApproverDelayInfo,
   getRequestPurchaseReleaseInfo,
+  isPurchaseCompletedForBilling,
   isOrderDelayed
 } from '../utils';
 import { MonthlySpendChart } from './MonthlySpendChart';
@@ -104,7 +105,9 @@ export const SectorView: React.FC<SectorViewProps> = ({
   }, [sectorRequests]);
 
   const totalSectorSpent = useMemo(() => {
-    return sectorRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
+    return sectorRequests
+      .filter(r => isPurchaseCompletedForBilling(r))
+      .reduce((acc, r) => acc + (r.totalPrice || 0), 0);
   }, [sectorRequests]);
 
   const activeOrdersCount = useMemo(() => {

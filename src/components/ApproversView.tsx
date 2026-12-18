@@ -13,7 +13,8 @@ import {
   hasFirstActiveApproverDecided,
   getFirstActiveApproverName,
   getApprovalsSummaryText,
-  getApproverDelayInfo
+  getApproverDelayInfo,
+  isPurchaseCompletedForBilling
 } from '../utils';
 import { 
   ShieldCheck, 
@@ -374,7 +375,9 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
   }, [currentUser.sector, requestsVersion]);
 
   const totalSectorSpent = useMemo(() => {
-    return sectorRequests.reduce((acc, r) => acc + (r.totalPrice || 0), 0);
+    return sectorRequests
+      .filter(r => isPurchaseCompletedForBilling(r))
+      .reduce((acc, r) => acc + (r.totalPrice || 0), 0);
   }, [sectorRequests]);
 
   // Handler for manager approving request from their sector
