@@ -224,13 +224,20 @@ export function normalizeAllowedProjects(raw: any, role?: string): ProjectType[]
 
 /**
  * Regra de envio direto para Compras (sem aprovação do gestor do setor):
- * - Somente usuários do Departamento de TI (sector === 'TI')
- * Todos os demais setores passam obrigatoriamente pela aprovação do gestor antes de seguir para Compras.
+ * - Gestores de qualquer setor (role === 'gestor')
+ * - Aprovadores - Fernando, Eduardo e Luiz (role === 'aprovador' ou isApprover === true)
+ * - Usuários do Departamento de TI (sector === 'TI')
+ * Colaboradores dos demais setores passam obrigatoriamente pela aprovação do gestor antes de seguir para Compras.
  * A cadeia de aprovadores (Fernando → Eduardo → Luiz) após a cotação continua valendo normalmente.
  */
 export function canSendDirectToPurchasing(user?: User | null): boolean {
   if (!user) return false;
-  return user.sector === 'TI';
+  return (
+    user.sector === 'TI' ||
+    user.role === 'gestor' ||
+    user.role === 'aprovador' ||
+    Boolean(user.isApprover)
+  );
 }
 
 export const storage = {
@@ -675,11 +682,20 @@ export const storage = {
     // If manager submits, is it automatically approved or requires one-click approval?
     // As per user prompt: "Tanto o gestor quanto os novos usuários que eles criarão poderá fazer solicitações de compra... O gestor inicialmente terá que aprovar essa solicitação."
     // If the manager creates it, we can auto-approve or keep it clear:
-    // Envio direto para Compras: somente o Departamento de TI (pula apenas a aprovação do gestor do setor).
-    // Todos os demais setores passam obrigatoriamente pela aprovação do gestor antes de ir para Compras.
+    // Envio direto para Compras: gestores, aprovadores (Fernando, Eduardo, Luiz) e Departamento de TI (pula apenas a aprovação do gestor do setor).
+    // Colaboradores dos demais setores passam obrigatoriamente pela aprovação do gestor antes de ir para Compras.
     const isDirect = canSendDirectToPurchasing(currentUser);
-    const directLabel = 'Setor TI - envio direto';
-    const directNotes = 'Solicitação do setor de TI enviada diretamente a Compras.';
+    const isApproverUser = currentUser.role === 'aprovador' || Boolean(currentUser.isApprover);
+    const directLabel = currentUser.role === 'gestor'
+      ? 'Próprio Gestor'
+      : isApproverUser
+        ? 'Aprovador - envio direto'
+        : 'Setor TI - envio direto';
+    const directNotes = currentUser.role === 'gestor'
+      ? 'Solicitação aprovada diretamente pelo gestor da área.'
+      : isApproverUser
+        ? 'Solicitação enviada diretamente a Compras por aprovador.'
+        : 'Solicitação do setor de TI enviada diretamente a Compras.';
 
     const newRequest: PurchaseRequest = {
       ...data,
