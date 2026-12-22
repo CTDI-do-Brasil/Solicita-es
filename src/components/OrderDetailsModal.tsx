@@ -418,6 +418,59 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             </div>
           </div>
 
+          {/* Ação destacada para o Solicitante confirmar recebimento (visível no topo sem precisar rolar) */}
+          {canRegisterDeliveryReceipt(request, currentUser) && (
+            <div
+              id={`modal-confirm-receipt-banner-${request.id}`}
+              className={`p-4 rounded-xl border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs ${
+                request.purchaseStatus === 'entrega_parcial'
+                  ? 'bg-amber-50 border-amber-300 text-amber-950'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                {request.purchaseStatus === 'entrega_parcial' ? (
+                  <PackageOpen className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                ) : (
+                  <PackageCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <div className="text-xs font-extrabold uppercase tracking-wider">
+                    {request.purchaseStatus === 'entrega_parcial'
+                      ? 'Entrega Parcial em andamento'
+                      : 'Confirmação de Recebimento de Materiais'}
+                  </div>
+                  <p className="text-xs opacity-90 mt-0.5">
+                    {request.purchaseStatus === 'entrega_parcial'
+                      ? 'Quando o restante dos materiais chegar, confirme o Recebido Completo (ou atualize a observação parcial).'
+                      : 'Os materiais já chegaram? Registre como Entrega Parcial (com observação) ou Recebido Completo.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReceiptModal(true)}
+                className={`px-4 py-2 text-xs font-bold rounded-xl text-white shadow-xs transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${
+                  request.purchaseStatus === 'entrega_parcial'
+                    ? 'bg-amber-500 hover:bg-amber-600'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                {request.purchaseStatus === 'entrega_parcial' ? (
+                  <>
+                    <PackageOpen className="w-4 h-4" />
+                    <span>Atualizar Recebimento</span>
+                  </>
+                ) : (
+                  <>
+                    <PackageCheck className="w-4 h-4" />
+                    <span>Registrar Recebimento</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
           {/* Value Reflected Card - KEY REQUIREMENT FROM USER PROMPT */}
           <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/70 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -1367,58 +1420,6 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   Reprovar Pedido
                 </button>
               </div>
-            </div>
-          )}
-
-          {/* Ação destacada para o Solicitante confirmar recebimento */}
-          {canRegisterDeliveryReceipt(request, currentUser) && (
-            <div
-              className={`p-4 rounded-xl border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                request.purchaseStatus === 'entrega_parcial'
-                  ? 'bg-amber-50 border-amber-300 text-amber-950'
-                  : 'bg-emerald-50 border-emerald-300 text-emerald-950'
-              }`}
-            >
-              <div className="flex items-start gap-2.5">
-                {request.purchaseStatus === 'entrega_parcial' ? (
-                  <PackageOpen className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                ) : (
-                  <PackageCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <div className="text-xs font-extrabold uppercase tracking-wider">
-                    {request.purchaseStatus === 'entrega_parcial'
-                      ? 'Entrega Parcial em andamento'
-                      : 'Confirmação de Recebimento de Materiais'}
-                  </div>
-                  <p className="text-xs opacity-90 mt-0.5">
-                    {request.purchaseStatus === 'entrega_parcial'
-                      ? 'Quando o restante dos materiais chegar, confirme o Recebido Completo (ou atualize a observação parcial).'
-                      : 'Os materiais já chegaram? Registre como Entrega Parcial (com observação) ou Recebido Completo.'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowReceiptModal(true)}
-                className={`px-4 py-2 text-xs font-bold rounded-xl text-white shadow-xs transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer ${
-                  request.purchaseStatus === 'entrega_parcial'
-                    ? 'bg-amber-500 hover:bg-amber-600'
-                    : 'bg-emerald-600 hover:bg-emerald-700'
-                }`}
-              >
-                {request.purchaseStatus === 'entrega_parcial' ? (
-                  <>
-                    <PackageOpen className="w-4 h-4" />
-                    <span>Atualizar Recebimento</span>
-                  </>
-                ) : (
-                  <>
-                    <PackageCheck className="w-4 h-4" />
-                    <span>Registrar Recebimento</span>
-                  </>
-                )}
-              </button>
             </div>
           )}
 

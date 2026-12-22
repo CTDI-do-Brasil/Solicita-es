@@ -247,7 +247,10 @@ export function canSendDirectToPurchasing(user?: User | null): boolean {
  */
 const normalizePersonNameForMatch = (name?: string | null): string =>
   (name || '')
-    .replace(/\s*\((sim\.?\s*solicitante|simulado|colaborador de teste[^)]*)\)\s*/gi, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s*\((sim\.?\s*solicitante|simulado|colaborador de teste[^)]*)\)\s*/gi, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
 
