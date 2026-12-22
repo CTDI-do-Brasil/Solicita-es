@@ -122,15 +122,13 @@ router.post('/', async (req: Request, res: Response) => {
       code = `S${String(nextNum).padStart(5, '0')}`;
     }
 
-    // Garantir que requester_id não quebre restrição de chave estrangeira caso o usuário ainda não exista no banco
-    let safeRequesterId: string | null = null;
+    // Preserva requester_id mesmo se a sincronização auxiliar em users falhar (FK já foi removida na migração)
+    let safeRequesterId: string | null = data.requesterId || null;
     if (data.requesterId) {
       try {
         const uCheck = await pool.query('SELECT id FROM users WHERE id = $1', [data.requesterId]);
-        if (uCheck.rows.length > 0) {
-          safeRequesterId = data.requesterId;
-        } else if (data.requesterName) {
-          // Cria o usuário automaticamente no PostgreSQL para manter integridade
+        if (uCheck.rows.length === 0 && data.requesterName) {
+          // Tenta criar o usuário automaticamente no PostgreSQL sem perder requester_id em caso de conflito
           await pool.query(
             `INSERT INTO users (id, name, email, role, sector, position)
              VALUES ($1, $2, $3, $4, $5, $6)
@@ -144,10 +142,9 @@ router.post('/', async (req: Request, res: Response) => {
               data.position || 'Colaborador Solicitante'
             ]
           );
-          safeRequesterId = data.requesterId;
         }
       } catch {
-        safeRequesterId = null;
+        // Mantém safeRequesterId com o ID original enviado pelo solicitante
       }
     }
 

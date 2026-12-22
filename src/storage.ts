@@ -247,13 +247,20 @@ export function canSendDirectToPurchasing(user?: User | null): boolean {
  */
 export function canRegisterDeliveryReceipt(req?: PurchaseRequest | null, user?: User | null): boolean {
   if (!user || !req) return false;
-  if (req.requesterId !== user.id) return false;
-  return (
+  const isDeliverableStatus =
     req.purchaseStatus === 'compra_realizada' ||
     req.purchaseStatus === 'em_transito' ||
     req.purchaseStatus === 'pedido_em_atraso' ||
-    req.purchaseStatus === 'entrega_parcial'
+    req.purchaseStatus === 'entrega_parcial';
+  if (!isDeliverableStatus) return false;
+
+  const matchesId = Boolean(req.requesterId && user.id && req.requesterId === user.id);
+  const matchesName = Boolean(
+    req.requesterName &&
+      user.name &&
+      req.requesterName.trim().toLowerCase() === user.name.trim().toLowerCase()
   );
+  return matchesId || matchesName;
 }
 
 export const storage = {
