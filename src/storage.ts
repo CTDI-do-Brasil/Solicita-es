@@ -245,6 +245,12 @@ export function canSendDirectToPurchasing(user?: User | null): boolean {
  * - Permitido somente para o próprio solicitante da requisição
  * - Disponível após a compra ser realizada (compra_realizada, em_transito, pedido_em_atraso ou entrega_parcial)
  */
+const normalizePersonNameForMatch = (name?: string | null): string =>
+  (name || '')
+    .replace(/\s*\((sim\.?\s*solicitante|simulado|colaborador de teste[^)]*)\)\s*/gi, '')
+    .trim()
+    .toLowerCase();
+
 export function canRegisterDeliveryReceipt(req?: PurchaseRequest | null, user?: User | null): boolean {
   if (!user || !req) return false;
   const isDeliverableStatus =
@@ -255,11 +261,9 @@ export function canRegisterDeliveryReceipt(req?: PurchaseRequest | null, user?: 
   if (!isDeliverableStatus) return false;
 
   const matchesId = Boolean(req.requesterId && user.id && req.requesterId === user.id);
-  const matchesName = Boolean(
-    req.requesterName &&
-      user.name &&
-      req.requesterName.trim().toLowerCase() === user.name.trim().toLowerCase()
-  );
+  const reqNormName = normalizePersonNameForMatch(req.requesterName);
+  const userNormName = normalizePersonNameForMatch(user.name);
+  const matchesName = Boolean(reqNormName && userNormName && reqNormName === userNormName);
   return matchesId || matchesName;
 }
 
