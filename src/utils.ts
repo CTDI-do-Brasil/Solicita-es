@@ -1390,5 +1390,25 @@ export function isLocalEnvironment(): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1' || Boolean((import.meta as any).env?.DEV);
 }
 
+/**
+ * Normaliza uma URL digitada pelo usuário (adiciona https:// se não tiver protocolo).
+ */
+export function normalizeExternalUrl(raw?: string | null): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+/**
+ * Extrai a primeira URL válida de um texto livre (ex.: link colado em observações antigas).
+ */
+export function extractFirstUrlFromText(text?: string | null): string | null {
+  if (!text) return null;
+  const match = text.match(/https?:\/\/[^\s"'<>]+|www\.[^\s"'<>]+/i);
+  if (!match) return null;
+  return normalizeExternalUrl(match[0].replace(/[),.;]+$/, ''));
+}
+
 
 

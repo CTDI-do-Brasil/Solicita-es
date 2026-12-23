@@ -17,7 +17,9 @@ import {
   getRequestPurchaseReleaseInfo,
   isApprovalChainCompleted,
   hasFirstActiveApproverDecided,
-  getApprovalsSummaryText
+  getApprovalsSummaryText,
+  normalizeExternalUrl,
+  extractFirstUrlFromText
 } from '../utils';
 import { 
   X, 
@@ -763,8 +765,25 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                                   <span>Entrega: <strong>{q.deliveryDeadline}</strong></span>
                                 </div>
                               )}
+                              {(() => {
+                                const quoteLink = q.linkUrl
+                                  ? normalizeExternalUrl(q.linkUrl)
+                                  : extractFirstUrlFromText(q.notes);
+                                return quoteLink ? (
+                                  <a
+                                    href={quoteLink}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline pt-0.5 break-all"
+                                  >
+                                    <ExternalLink className="w-3 h-3 shrink-0" />
+                                    <span>Link do Orçamento / Produto</span>
+                                  </a>
+                                ) : null;
+                              })()}
                               {q.notes && (
-                                <div className="text-[10px] text-slate-500 italic mt-0.5">
+                                <div className="text-[10px] text-slate-500 italic mt-0.5 break-words">
                                   "{q.notes}"
                                 </div>
                               )}
@@ -864,8 +883,26 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                         </div>
                       )}
 
+                      {(() => {
+                        const quoteLink = q.linkUrl
+                          ? normalizeExternalUrl(q.linkUrl)
+                          : extractFirstUrlFromText(q.notes);
+                        return quoteLink ? (
+                          <a
+                            href={quoteLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline pt-0.5 break-all"
+                          >
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                            <span>Link do Orçamento / Produto</span>
+                          </a>
+                        ) : null;
+                      })()}
+
                       {q.notes && (
-                        <div className="text-[10px] text-slate-500 italic pt-1">
+                        <div className="text-[10px] text-slate-500 italic pt-1 break-words">
                           "{q.notes}"
                         </div>
                       )}

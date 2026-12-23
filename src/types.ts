@@ -151,6 +151,7 @@ export interface ProductQuote {
   paymentMethod?: string; // Forma de Pagamento (ex: "Boleto à vista", "Boleto faturado", "PIX", "Cartão de crédito", "Saldo Mercado Pago")
   paymentTerms?: string; // Prazo de Pagamento (ex: "30 dias", "Boleto 28 DDL", "À vista")
   deliveryDeadline?: string; // Prazo de Entrega (ex: "5 dias úteis", "15 dias corridos", "Imediato")
+  linkUrl?: string; // Link do produto / orçamento / proposta
   notes?: string;
   selected?: boolean; // Orçamento selecionado / vencedor
   createdAt?: string;

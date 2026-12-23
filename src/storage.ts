@@ -11,6 +11,7 @@ const CURRENT_USER_KEY = 'compras_app_current_user_v2';
 const VERSIONS_STORAGE_KEY = 'compras_app_versions_v2';
 const APPROVER_ABSENCE_KEY = 'compras_app_approver_absence_v1';
 const PROJECTS_STORAGE_KEY = 'compras_app_projects_v1';
+const pendingUpdatingRequestIds = new Set<string>();
 
 const getDefaultApproverAbsenceConfig = (): ApproverAbsenceConfig => ({
   Fernando: { absent: false },
@@ -889,8 +890,124 @@ export const storage = {
     };
 
     this.saveRequests(all);
-    api.updateRequest(all[index]).catch(() => {});
+    pendingUpdatingRequestIds.add(requestId);
+    api.updateRequest(all[index])
+      .catch(() => {})
+      .finally(() => {
+        pendingUpdatingRequestIds.delete(requestId);
+      });
     return true;
+  },
+
+  async updatePurchasingDetailsAsync(
+    requestId: string,
+    buyer: User,
+    data: {
+      status: PurchaseOrderStatus;
+      project?: ProjectType;
+      purchaseOrderNumber?: string;
+      supplier?: string;
+      unitPrice?: number;
+      totalPrice?: number;
+      shippingCost?: number;
+      paymentMethod?: string;
+      paymentTerms?: string;
+      deliveryDeadline?: string;
+      purchaseDate?: string;
+      expectedDeliveryDate?: string;
+      purchasingNotes?: string;
+      quotes?: ProductQuote[];
+      items?: RequestItem[];
+      invoices?: InvoiceAttachment[];
+    }
+  ): Promise<{ ok: boolean; error?: string }> {
+    const all = this.getAllRequests();
+    const index = all.findIndex(r => r.id === requestId);
+    if (index === -1) return { ok: false, error: 'Solicitação não encontrada.' };
+
+    const currentApprovals = all[index].approvals;
+    let newApprovals = currentApprovals;
+
+    if (data.status === 'em_aprovacao' && (!currentApprovals || currentApprovals.currentApprover === 'reprovado')) {
+      const now = new Date().toISOString();
+      const absenceConfig = this.getApproverAbsenceConfig();
+      const candidateApprovals: PurchaseApprovals = {
+        currentApprover: 'Fernando',
+        sentToApproversAt: now,
+        sentByPurchasingUser: `${buyer.name} (Compras)`,
+        history: [...(currentApprovals?.history || [])],
+        fernando: { status: 'bloqueado' },
+        eduardo: { status: 'bloqueado' },
+        luiz: { status: 'bloqueado' },
+      };
+
+      const { completed } = applyAutoSkipAndAdvance(candidateApprovals, 0, absenceConfig, now);
+      if (!completed && candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
+        candidateApprovals.history = [
+          ...(candidateApprovals.history || []),
+          {
+            step: candidateApprovals.currentApprover,
+            action: 'pendente' as any,
+            by: `${buyer.name} (Compras)`,
+            at: now,
+            notes: `Pedido de compra formalizado por Compras e enviado para ${candidateApprovals.currentApprover}.`
+          }
+        ];
+      }
+      newApprovals = candidateApprovals;
+    }
+
+    const updatedRecord: PurchaseRequest = {
+      ...all[index],
+      purchaseStatus: data.status,
+      project: data.project !== undefined ? data.project : all[index].project,
+      purchaseOrderNumber: data.purchaseOrderNumber || all[index].purchaseOrderNumber,
+      supplier: data.supplier !== undefined ? data.supplier : all[index].supplier,
+      unitPrice: data.unitPrice !== undefined ? data.unitPrice : all[index].unitPrice,
+      totalPrice: data.totalPrice !== undefined ? data.totalPrice : all[index].totalPrice,
+      shippingCost: data.shippingCost !== undefined ? data.shippingCost : all[index].shippingCost,
+      paymentMethod: data.paymentMethod !== undefined ? data.paymentMethod : all[index].paymentMethod,
+      paymentTerms: data.paymentTerms !== undefined ? data.paymentTerms : all[index].paymentTerms,
+      deliveryDeadline: data.deliveryDeadline !== undefined ? data.deliveryDeadline : all[index].deliveryDeadline,
+      purchaseDate: data.purchaseDate || all[index].purchaseDate,
+      expectedDeliveryDate: data.expectedDeliveryDate || all[index].expectedDeliveryDate,
+      purchasedBy: `${buyer.name} (Compras)`,
+      purchasingNotes: data.purchasingNotes !== undefined ? data.purchasingNotes : all[index].purchasingNotes,
+      quotes: data.quotes !== undefined ? data.quotes : all[index].quotes,
+      items: data.items !== undefined ? data.items : all[index].items,
+      invoices: data.invoices !== undefined ? data.invoices : all[index].invoices,
+      approvals: newApprovals,
+      updatedAt: new Date().toISOString(),
+    };
+
+    all[index] = updatedRecord;
+    this.saveRequests(all);
+
+    pendingUpdatingRequestIds.add(requestId);
+    try {
+      const apiRes = await api.updateRequestWithStatus(updatedRecord);
+      if (apiRes.ok && apiRes.data) {
+        const latestAll = this.getAllRequests();
+        const latestIdx = latestAll.findIndex(r => r.id === requestId);
+        if (latestIdx !== -1) {
+          latestAll[latestIdx] = apiRes.data;
+          this.saveRequests(latestAll);
+        }
+        return { ok: true };
+      }
+      if (!apiRes.ok) {
+        if (apiRes.networkError && isLocalEnvironment()) {
+          return { ok: true };
+        }
+        return {
+          ok: false,
+          error: apiRes.error || 'Não foi possível confirmar o salvamento no servidor. Tente novamente.',
+        };
+      }
+      return { ok: true };
+    } finally {
+      pendingUpdatingRequestIds.delete(requestId);
+    }
   },
 
   registerDeliveryReceipt(
@@ -2451,9 +2568,20 @@ export const storage = {
         }
       }
       if (remoteRequests !== null && Array.isArray(remoteRequests)) {
+        const currentLocal = this.getAllRequests();
+        const mergedRequests =
+          pendingUpdatingRequestIds.size > 0
+            ? remoteRequests.map(remoteReq => {
+                if (pendingUpdatingRequestIds.has(remoteReq.id)) {
+                  const localVersion = currentLocal.find(l => l.id === remoteReq.id);
+                  return localVersion || remoteReq;
+                }
+                return remoteReq;
+              })
+            : remoteRequests;
         const currentRaw = localStorage.getItem(REQUESTS_STORAGE_KEY);
-        const nextRaw = JSON.stringify(remoteRequests);
-        if (remoteRequests.length === 0) {
+        const nextRaw = JSON.stringify(mergedRequests);
+        if (mergedRequests.length === 0) {
           try {
             localStorage.setItem(REQUESTS_CLEARED_KEY, '1');
           } catch {}

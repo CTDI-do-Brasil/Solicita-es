@@ -14,7 +14,9 @@ import {
   getFirstActiveApproverName,
   getApprovalsSummaryText,
   getApproverDelayInfo,
-  isPurchaseCompletedForBilling
+  isPurchaseCompletedForBilling,
+  normalizeExternalUrl,
+  extractFirstUrlFromText
 } from '../utils';
 import { 
   ShieldCheck, 
@@ -1823,8 +1825,25 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                                 </span>
                                               </div>
                                             )}
+                                            {(() => {
+                                              const quoteLink = q.linkUrl
+                                                ? normalizeExternalUrl(q.linkUrl)
+                                                : extractFirstUrlFromText(q.notes);
+                                              return quoteLink ? (
+                                                <a
+                                                  href={quoteLink}
+                                                  target="_blank"
+                                                  rel="noreferrer"
+                                                  onClick={(e) => e.stopPropagation()}
+                                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline pt-0.5 break-all"
+                                                >
+                                                  <ExternalLink className="w-3 h-3 shrink-0" />
+                                                  <span>Link do Orçamento / Produto</span>
+                                                </a>
+                                              ) : null;
+                                            })()}
                                             {q.notes && (
-                                              <p className="text-[11px] text-slate-500 italic pt-1 border-t border-slate-100 leading-snug">
+                                              <p className="text-[11px] text-slate-500 italic pt-1 border-t border-slate-100 leading-snug break-words">
                                                 "{q.notes}"
                                               </p>
                                             )}

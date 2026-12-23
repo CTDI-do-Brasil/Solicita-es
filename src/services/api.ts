@@ -105,6 +105,34 @@ export const api = {
     }
   },
 
+  async updateRequestWithStatus(
+    request: PurchaseRequest
+  ): Promise<{ ok: boolean; data?: PurchaseRequest; error?: string; networkError?: boolean }> {
+    try {
+      const res = await fetch(`${API_BASE}/requests/${request.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      });
+      if (!res.ok) {
+        let errMsg = `Erro HTTP ${res.status} ao salvar no servidor.`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.error) errMsg = errJson.error;
+        } catch {}
+        return { ok: false, error: errMsg };
+      }
+      const data = await res.json();
+      return { ok: true, data };
+    } catch (err: any) {
+      return {
+        ok: false,
+        networkError: true,
+        error: err?.message || 'Falha de comunicação com o servidor.',
+      };
+    }
+  },
+
   async deleteRequest(requestId: string): Promise<boolean> {
     try {
       const res = await fetch(`${API_BASE}/requests/${requestId}`, { method: 'DELETE' });

@@ -2,12 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { User, PurchaseRequest, PurchaseOrderStatus, ProductQuote, RequestItem, PAYMENT_METHODS, InvoiceAttachment, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
 import { api } from '../services/api';
-import { formatCurrency, formatDate, getSectorColor, getRequestPurchaseReleaseInfo, getPurchaseStatusInfo } from '../utils';
+import { formatCurrency, formatDate, getSectorColor, getRequestPurchaseReleaseInfo, getPurchaseStatusInfo, normalizeExternalUrl } from '../utils';
 import { 
   X, 
   ShoppingBag, 
   Check, 
   ExternalLink, 
+  Link as LinkIcon,
   DollarSign, 
   FileCheck2, 
   AlertCircle, 
@@ -43,6 +44,7 @@ interface ItemQuotesState {
   itemName: string;
   itemQuantity: number;
   itemUnit: string;
+  itemLinkUrl?: string;
   quotes: ProductQuote[];
 }
 
@@ -314,6 +316,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
             itemName: it.name,
             itemQuantity: it.quantity,
             itemUnit: it.unit,
+            itemLinkUrl: it.linkUrl || (request.items!.length === 1 ? request.linkUrl : undefined),
             quotes: list,
           };
         }
@@ -334,6 +337,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
             itemName: it.name,
             itemQuantity: it.quantity,
             itemUnit: it.unit,
+            itemLinkUrl: it.linkUrl || request.linkUrl || undefined,
             quotes: list,
           };
         }
@@ -348,6 +352,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
           paymentMethod: (request.items!.length === 1 ? request.paymentMethod : '') || '',
           paymentTerms: (request.items!.length === 1 ? request.paymentTerms : '') || '',
           deliveryDeadline: (request.items!.length === 1 ? request.deliveryDeadline : '') || '',
+          linkUrl: '',
           notes: '',
           selected: true,
         };
@@ -356,6 +361,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
           itemName: it.name,
           itemQuantity: it.quantity,
           itemUnit: it.unit,
+          itemLinkUrl: it.linkUrl || (request.items!.length === 1 ? request.linkUrl : undefined),
           quotes: [initialQuote],
         };
       });
@@ -373,6 +379,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
           paymentMethod: request.paymentMethod || '',
           paymentTerms: request.paymentTerms || '',
           deliveryDeadline: request.deliveryDeadline || '',
+          linkUrl: '',
           notes: '',
           selected: true,
         }];
@@ -392,12 +399,14 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
       itemName: request.title,
       itemQuantity: request.quantity,
       itemUnit: request.unit,
+      itemLinkUrl: request.linkUrl || undefined,
       quotes: quotesList,
     }];
   });
 
   const [purchasingNotes, setPurchasingNotes] = useState(request.purchasingNotes || '');
   const [error, setError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const [invoices, setInvoices] = useState<InvoiceAttachment[]>(request.invoices || []);
   const [isUploading, setIsUploading] = useState<boolean>(false);
 
@@ -496,6 +505,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
           paymentMethod: '',
           paymentTerms: '',
           deliveryDeadline: '',
+          linkUrl: '',
           notes: '',
           selected: item.quotes.length === 0, // auto-select if first
         };
@@ -563,11 +573,19 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
   const primaryPaymentTerms = uniqueJoin(selectedQuotes.map(q => q?.paymentTerms), ' | ');
   const primaryDeliveryDeadline = uniqueJoin(selectedQuotes.map(q => q?.deliveryDeadline), ' | ');
 
-  // Flattened quotes for storage
-  const allQuotes = itemsQuotes.flatMap(it => it.quotes);
+  // Normaliza os links de cada cotação antes de persistir
+  const sanitizeQuotes = (quotes: ProductQuote[]): ProductQuote[] =>
+    quotes.map(q => {
+      const normalizedLink = normalizeExternalUrl(q.linkUrl);
+      return {
+        ...q,
+        linkUrl: normalizedLink || undefined,
+      };
+    });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     setError('');
 
     // Trava de segurança: Solicitação precisa estar liberada para compra após aprovação
@@ -595,18 +613,21 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
       }
     }
 
-    // Prepare updated items with their respective quotes
+    const sanitizedAllQuotes = itemsQuotes.flatMap(it => sanitizeQuotes(it.quotes));
+
+    // Prepare updated items with their respective quotes (preserving item.linkUrl)
     const updatedItems: RequestItem[] | undefined = request.items
       ? request.items.map((it, idx) => ({
           ...it,
-          quotes: itemsQuotes[idx]?.quotes || [],
+          quotes: sanitizeQuotes(itemsQuotes[idx]?.quotes || []),
         }))
       : undefined;
 
     const firstSelected = selectedQuotes[0];
 
+    setIsSaving(true);
     try {
-      storage.updatePurchasingDetails(request.id, buyer, {
+      const result = await storage.updatePurchasingDetailsAsync(request.id, buyer, {
         status,
         purchaseOrderNumber: request.purchaseOrderNumber,
         supplier: primarySupplier,
@@ -623,19 +644,27 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
             : undefined),
         expectedDeliveryDate: request.expectedDeliveryDate || undefined,
         purchasingNotes: purchasingNotes.trim(),
-        quotes: allQuotes,
+        quotes: sanitizedAllQuotes,
         items: updatedItems,
         invoices,
       });
+
+      if (!result.ok) {
+        setError(result.error || 'Erro ao salvar alterações no servidor. Tente novamente.');
+        return;
+      }
 
       onSave();
     } catch (err) {
       console.error(err);
       setError('Erro ao atualizar pedido de compra.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const handleSendToApprovers = () => {
+  const handleSendToApprovers = async () => {
+    if (isSaving) return;
     setError('');
     if (consolidatedTotalPrice <= 0) {
       setError('Para enviar à alçada de aprovadores, preencha o valor da cotação.');
@@ -646,17 +675,20 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
       return;
     }
 
+    const sanitizedAllQuotes = itemsQuotes.flatMap(it => sanitizeQuotes(it.quotes));
+
     const updatedItems: RequestItem[] | undefined = request.items
       ? request.items.map((it, idx) => ({
           ...it,
-          quotes: itemsQuotes[idx]?.quotes || [],
+          quotes: sanitizeQuotes(itemsQuotes[idx]?.quotes || []),
         }))
       : undefined;
 
     const firstSelected = selectedQuotes[0];
 
+    setIsSaving(true);
     try {
-      storage.updatePurchasingDetails(request.id, buyer, {
+      const result = await storage.updatePurchasingDetailsAsync(request.id, buyer, {
         status: 'em_aprovacao',
         purchaseOrderNumber: request.purchaseOrderNumber,
         supplier: primarySupplier,
@@ -673,15 +705,22 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
             : undefined),
         expectedDeliveryDate: request.expectedDeliveryDate || undefined,
         purchasingNotes: purchasingNotes.trim(),
-        quotes: allQuotes,
+        quotes: sanitizedAllQuotes,
         items: updatedItems,
         invoices,
       });
+
+      if (!result.ok) {
+        setError(result.error || 'Erro ao salvar e enviar pedido para aprovação. Tente novamente.');
+        return;
+      }
 
       onSave();
     } catch (err) {
       console.error(err);
       setError('Erro ao enviar pedido para aprovação.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -1195,9 +1234,23 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                         <h4 className="text-sm font-bold text-slate-900">
                           {item.itemName}
                         </h4>
-                        <span className="text-xs text-slate-500">
-                          Quantidade a cotar: <strong className="text-slate-800">{item.itemQuantity} {item.itemUnit}</strong>
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                          <span className="text-xs text-slate-500">
+                            Quantidade a cotar: <strong className="text-slate-800">{item.itemQuantity} {item.itemUnit}</strong>
+                          </span>
+                          {item.itemLinkUrl && (
+                            <a
+                              href={normalizeExternalUrl(item.itemLinkUrl)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-semibold text-indigo-700 transition-colors"
+                              title={item.itemLinkUrl}
+                            >
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                              <span>Link de referência do solicitante</span>
+                            </a>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -1471,15 +1524,49 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
 
                             </div>
 
-                            {/* Observações da Cotação / Link de proposta */}
-                            <div>
-                              <input
-                                type="text"
-                                value={quote.notes || ''}
-                                onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'notes', e.target.value)}
-                                placeholder="Observações desta cotação (ex: desconto concedido, frete CIF incluso, link da proposta)..."
-                                className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-700 placeholder-slate-400 focus:bg-white focus:ring-2 focus:ring-cyan-500 outline-hidden"
-                              />
+                            {/* Link do Orçamento / Produto (Opcional) */}
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1 flex items-center gap-1">
+                                  <LinkIcon className="w-3 h-3 text-cyan-700" />
+                                  <span>Link do Orçamento / Produto (Opcional)</span>
+                                </label>
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={quote.linkUrl || ''}
+                                    onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'linkUrl', e.target.value)}
+                                    placeholder="https://fornecedor.com.br/produto-ou-proposta"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-700 placeholder-slate-400 focus:bg-white focus:ring-2 focus:ring-cyan-500 outline-hidden"
+                                  />
+                                  {quote.linkUrl && quote.linkUrl.trim() && (
+                                    <a
+                                      href={normalizeExternalUrl(quote.linkUrl)}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      title="Abrir link em nova aba"
+                                      className="shrink-0 px-2 py-1.5 rounded-md bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                                    >
+                                      <ExternalLink className="w-3 h-3" />
+                                      <span>Abrir</span>
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Observações da Cotação */}
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  Observações desta cotação (Opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={quote.notes || ''}
+                                  onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'notes', e.target.value)}
+                                  placeholder="ex: desconto concedido, frete CIF incluso..."
+                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-700 placeholder-slate-400 focus:bg-white focus:ring-2 focus:ring-cyan-500 outline-hidden"
+                                />
+                              </div>
                             </div>
 
                           </div>
@@ -1649,29 +1736,32 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
               <button
                 id="send-to-approvers-action-button"
                 type="button"
+                disabled={isSaving}
                 onClick={handleSendToApprovers}
-                className="flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-purple-900 bg-purple-100 hover:bg-purple-200 border border-purple-300 rounded-lg shadow-xs transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-bold text-purple-900 bg-purple-100 hover:bg-purple-200 border border-purple-300 rounded-lg shadow-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <FileCheck2 className="w-4 h-4 text-purple-700" />
-                <span>Enviar p/ Aprovadores</span>
+                <span>{isSaving ? 'Salvando...' : 'Enviar p/ Aprovadores'}</span>
               </button>
             )}
 
             <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
+                disabled={isSaving}
                 onClick={onClose}
-                className="px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer disabled:opacity-60"
               >
                 Cancelar
               </button>
               <button
                 id="submit-buyer-update-button"
                 type="submit"
-                className="flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-cyan-700 hover:bg-cyan-800 active:bg-cyan-900 rounded-lg shadow-xs transition-colors cursor-pointer"
+                disabled={isSaving}
+                className="flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-cyan-700 hover:bg-cyan-800 active:bg-cyan-900 rounded-lg shadow-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <Check className="w-4 h-4" />
-                Salvar Alterações
+                {isSaving ? 'Salvando...' : 'Salvar Alterações'}
               </button>
             </div>
           </div>
