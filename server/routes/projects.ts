@@ -217,40 +217,68 @@ router.put('/:id', requireRoles('master'), async (req: Request, res: Response) =
       }
     }
 
-    const updated = await pool.query(
-      `UPDATE projects
-       SET name = $1, color = $2, active = $3
-       WHERE id = $4
-       RETURNING *`,
-      [nextName, nextColor, nextActive, id]
-    );
+    const client = await pool.connect();
+    let updatedRow: any;
+    try {
+      await client.query('BEGIN');
 
-    // Se o nome foi alterado, manter consistência em solicitações e permissões de usuários existentes
-    if (nextName !== current.name) {
-      await pool.query(
-        'UPDATE purchase_requests SET project = $1 WHERE project = $2',
-        [nextName, current.name]
+      const updated = await client.query(
+        `UPDATE projects
+         SET name = $1, color = $2, active = $3
+         WHERE id = $4
+         RETURNING *`,
+        [nextName, nextColor, nextActive, id]
       );
-      const usersRes = await pool.query(
-        'SELECT id, allowed_projects FROM users WHERE allowed_projects IS NOT NULL'
-      );
-      for (const uRow of usersRes.rows) {
-        try {
-          const parsed = JSON.parse(uRow.allowed_projects);
-          if (Array.isArray(parsed) && parsed.includes(current.name)) {
-            const replaced = parsed.map((p: string) => (p === current.name ? nextName : p));
-            await pool.query('UPDATE users SET allowed_projects = $1 WHERE id = $2', [
+      updatedRow = updated.rows[0];
+
+      // Se o nome foi alterado, manter consistência atômica em solicitações e permissões de usuários existentes
+      if (nextName !== current.name) {
+        await client.query(
+          'UPDATE purchase_requests SET project = $1 WHERE project = $2',
+          [nextName, current.name]
+        );
+        const usersRes = await client.query(
+          'SELECT id, allowed_projects FROM users WHERE allowed_projects IS NOT NULL'
+        );
+        for (const uRow of usersRes.rows) {
+          const rawVal = uRow.allowed_projects;
+          let parsed: string[] | null = null;
+          if (Array.isArray(rawVal)) {
+            parsed = rawVal.map(String);
+          } else if (typeof rawVal === 'string') {
+            try {
+              const maybeArr = JSON.parse(rawVal);
+              if (Array.isArray(maybeArr)) parsed = maybeArr.map(String);
+            } catch {
+              const trimmed = rawVal.trim();
+              if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+                parsed = trimmed
+                  .slice(1, -1)
+                  .split(',')
+                  .map(s => s.replace(/^"|"$/g, '').trim())
+                  .filter(Boolean);
+              }
+            }
+          }
+          if (parsed && parsed.includes(current.name)) {
+            const replaced = parsed.map(p => (p === current.name ? nextName : p));
+            await client.query('UPDATE users SET allowed_projects = $1 WHERE id = $2', [
               JSON.stringify(replaced),
               uRow.id,
             ]);
           }
-        } catch {
-          // ignore malformed values
         }
       }
+
+      await client.query('COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK');
+      throw txErr;
+    } finally {
+      client.release();
     }
 
-    res.json(mapRowToProject(updated.rows[0]));
+    res.json(mapRowToProject(updatedRow));
   } catch (error: any) {
     console.error('Erro ao atualizar projeto/operação:', error);
     res.status(500).json({ error: error.message });

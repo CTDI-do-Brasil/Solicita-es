@@ -222,6 +222,7 @@ export interface InvoiceAttachment {
   id: string;
   name: string;
   url: string;
+  key?: string;
   size?: number;
   contentType?: string;
   uploadedAt: string;

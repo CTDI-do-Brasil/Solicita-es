@@ -76,9 +76,20 @@ function applyAutoSkipAndAdvance(
   return { completed: true };
 }
 
-// Rastreia exclusões de usuários e projetos em andamento para evitar que o polling de sincronização restaure antes do DELETE concluir
+// Rastreia mutações em andamento para evitar que o polling de sincronização sobrescreva ou que o auto-reload interrompa gravações HTTP
 const pendingDeletedUserIds = new Set<string>();
 const pendingDeletedProjectIds = new Set<string>();
+const pendingDeletedRequestIds = new Set<string>();
+const pendingCreatingRequestIds = new Set<string>();
+const inFlightMutations = new Set<Promise<unknown>>();
+
+function trackMutation<T>(promise: Promise<T>): Promise<T> {
+  inFlightMutations.add(promise);
+  promise.finally(() => {
+    inFlightMutations.delete(promise);
+  });
+  return promise;
+}
 
 function readStoredProjects(): ProjectItem[] {
   try {
@@ -417,8 +428,12 @@ export const storage = {
     this.saveProjects(nextList);
 
     // Se renomeou, atualizar cache local de solicitações e usuários para manter consistência imediata
+    let prevReqsSnapshot: PurchaseRequest[] | null = null;
+    let prevUsersSnapshot: User[] | null = null;
+
     if (nextName !== target.name) {
       const allReqs = this.getAllRequests();
+      prevReqsSnapshot = allReqs;
       let reqChanged = false;
       const updatedReqs = allReqs.map(r => {
         if (r.project === target.name) {
@@ -432,6 +447,7 @@ export const storage = {
       }
 
       const allUsers = this.getUsers();
+      prevUsersSnapshot = allUsers;
       let usersChanged = false;
       const updatedUsers = allUsers.map(u => {
         if (Array.isArray(u.allowedProjects) && u.allowedProjects.includes(target.name)) {
@@ -448,13 +464,17 @@ export const storage = {
       }
     }
 
-    const apiRes = await api.updateProject(projectId, {
-      name: updatedItem.name,
-      color: updatedItem.color,
-      active: updatedItem.active,
-    });
+    const apiRes = await trackMutation(
+      api.updateProject(projectId, {
+        name: updatedItem.name,
+        color: updatedItem.color,
+        active: updatedItem.active,
+      })
+    );
     if (apiRes.error) {
       this.saveProjects(current);
+      if (prevReqsSnapshot) this.saveRequests(prevReqsSnapshot);
+      if (prevUsersSnapshot) this.saveUsers(prevUsersSnapshot);
       return { ok: false, error: apiRes.error };
     }
     if (apiRes.ok && apiRes.project) {
@@ -711,7 +731,7 @@ export const storage = {
     let nextNum = 1;
     const numbers = all
       .map(r => {
-        const match = r.code.match(/^S(\d+)$/i);
+        const match = typeof r?.code === 'string' ? r.code.match(/^S(\d+)$/i) : null;
         return match ? parseInt(match[1], 10) : 0;
       })
       .filter(n => !isNaN(n) && n > 0);
@@ -721,9 +741,6 @@ export const storage = {
     }
     const code = `S${String(nextNum).padStart(5, '0')}`;
     
-    // If manager submits, is it automatically approved or requires one-click approval?
-    // As per user prompt: "Tanto o gestor quanto os novos usuários que eles criarão poderá fazer solicitações de compra... O gestor inicialmente terá que aprovar essa solicitação."
-    // If the manager creates it, we can auto-approve or keep it clear:
     // Envio direto para Compras: gestores, aprovadores (Fernando, Eduardo, Luiz) e Departamento de TI (pula apenas a aprovação do gestor do setor).
     // Colaboradores dos demais setores passam obrigatoriamente pela aprovação do gestor antes de ir para Compras.
     const isDirect = canSendDirectToPurchasing(currentUser);
@@ -754,8 +771,93 @@ export const storage = {
 
     const updated = [newRequest, ...all];
     this.saveRequests(updated);
-    api.createRequest(newRequest).catch(() => {});
+    pendingCreatingRequestIds.add(newRequest.id);
+    trackMutation(
+      api
+        .createRequestWithStatus(newRequest)
+        .then(res => {
+          if (res.ok && res.data) {
+            const latest = this.getAllRequests();
+            const idx = latest.findIndex(r => r.id === newRequest.id);
+            if (idx !== -1) {
+              latest[idx] = res.data;
+              this.saveRequests(latest);
+            }
+          }
+        })
+        .finally(() => {
+          pendingCreatingRequestIds.delete(newRequest.id);
+        })
+    );
     return newRequest;
+  },
+
+  async createRequestAsync(
+    data: Omit<PurchaseRequest, 'id' | 'code' | 'createdAt' | 'updatedAt' | 'managerApprovalStatus' | 'purchaseStatus'>,
+    currentUser: User
+  ): Promise<{ ok: boolean; request?: PurchaseRequest; error?: string }> {
+    const all = this.getAllRequests();
+    let nextNum = 1;
+    const numbers = all
+      .map(r => {
+        const match = typeof r?.code === 'string' ? r.code.match(/^S(\d+)$/i) : null;
+        return match ? parseInt(match[1], 10) : 0;
+      })
+      .filter(n => !isNaN(n) && n > 0);
+    if (numbers.length > 0) {
+      nextNum = Math.max(...numbers) + 1;
+    }
+    const provisionalCode = `S${String(nextNum).padStart(5, '0')}`;
+
+    const isDirect = canSendDirectToPurchasing(currentUser);
+    const isApproverUser = currentUser.role === 'aprovador' || Boolean(currentUser.isApprover);
+    const directLabel = currentUser.role === 'gestor'
+      ? 'Próprio Gestor'
+      : isApproverUser
+        ? 'Aprovador - envio direto'
+        : 'Setor TI - envio direto';
+    const directNotes = currentUser.role === 'gestor'
+      ? 'Solicitação aprovada diretamente pelo gestor da área.'
+      : isApproverUser
+        ? 'Solicitação enviada diretamente a Compras por aprovador.'
+        : 'Solicitação do setor de TI enviada diretamente a Compras.';
+
+    const now = new Date().toISOString();
+    const provisionalRequest: PurchaseRequest = {
+      ...data,
+      id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      code: provisionalCode,
+      createdAt: now,
+      updatedAt: now,
+      managerApprovalStatus: isDirect ? 'aprovado' : 'pendente',
+      managerApprovedAt: isDirect ? now : undefined,
+      managerApprovedBy: isDirect ? `${currentUser.name} (${directLabel})` : undefined,
+      managerNotes: isDirect ? directNotes : undefined,
+      purchaseStatus: isDirect ? 'recebido_em_compras' : 'aguardando_aprovacao_gestor',
+    };
+
+    pendingCreatingRequestIds.add(provisionalRequest.id);
+    try {
+      const apiRes = await trackMutation(api.createRequestWithStatus(provisionalRequest));
+      if (apiRes.ok && apiRes.data) {
+        const latest = this.getAllRequests().filter(r => r.id !== apiRes.data!.id);
+        this.saveRequests([apiRes.data, ...latest]);
+        return { ok: true, request: apiRes.data };
+      }
+
+      if (apiRes.networkError && isLocalEnvironment()) {
+        const latest = this.getAllRequests();
+        this.saveRequests([provisionalRequest, ...latest]);
+        return { ok: true, request: provisionalRequest };
+      }
+
+      return {
+        ok: false,
+        error: apiRes.error || 'Não foi possível salvar a solicitação no servidor. Tente novamente.',
+      };
+    } finally {
+      pendingCreatingRequestIds.delete(provisionalRequest.id);
+    }
   },
 
   approveRequestByManager(requestId: string, manager: User, notes?: string): boolean {
@@ -996,7 +1098,7 @@ export const storage = {
 
     pendingUpdatingRequestIds.add(requestId);
     try {
-      const apiRes = await api.updateRequestWithStatus(updatedRecord);
+      const apiRes = await trackMutation(api.updateRequestWithStatus(updatedRecord));
       if (apiRes.ok && apiRes.data) {
         const latestAll = this.getAllRequests();
         const latestIdx = latestAll.findIndex(r => r.id === requestId);
@@ -1094,6 +1196,17 @@ export const storage = {
     if (index === -1) return false;
 
     const req = all[index];
+    // Bloqueia troca de cotação após compra já realizada/entregue/cancelada
+    if (
+      req.purchaseStatus === 'compra_realizada' ||
+      req.purchaseStatus === 'em_transito' ||
+      req.purchaseStatus === 'entrega_parcial' ||
+      req.purchaseStatus === 'entregue' ||
+      req.purchaseStatus === 'cancelado'
+    ) {
+      return false;
+    }
+
     // Regra de alçada: após a aprovação do 1º aprovador ativo (Fernando, ou Eduardo caso Fernando esteja ausente), a escolha do orçamento fica travada
     if (
       hasFirstActiveApproverDecided(req.approvals) &&
@@ -1126,10 +1239,16 @@ export const storage = {
         return it;
       });
 
+      if (!chosenQuote) {
+        return false;
+      }
+
       // Recalcular totais consolidados dos itens selecionados (sem duplicar textos iguais)
       const allSelectedQuotes = updatedItems.flatMap(it => it.quotes?.filter(q => q.selected) || []);
-      const newTotalPrice = allSelectedQuotes.reduce((acc, q) => acc + (q.totalPrice || 0), 0);
-      const newShippingCost = allSelectedQuotes.reduce((acc, q) => acc + (q.shippingCost || 0), 0);
+      const newTotalPrice =
+        Math.round(allSelectedQuotes.reduce((acc, q) => acc + (q.totalPrice || 0), 0) * 100) / 100;
+      const newShippingCost =
+        Math.round(allSelectedQuotes.reduce((acc, q) => acc + (q.shippingCost || 0), 0) * 100) / 100;
       const uniqueJoin = (values: Array<string | undefined>, sep: string) =>
         Array.from(new Set(values.map(v => v?.trim()).filter((v): v is string => Boolean(v)))).join(sep);
 
@@ -1137,7 +1256,7 @@ export const storage = {
       const newPaymentMethod = uniqueJoin(allSelectedQuotes.map(q => q.paymentMethod), ' | ') || req.paymentMethod;
       const newPaymentTerms = uniqueJoin(allSelectedQuotes.map(q => q.paymentTerms), ' | ') || req.paymentTerms;
       const newDeliveryDeadline = uniqueJoin(allSelectedQuotes.map(q => q.deliveryDeadline), ' | ') || req.deliveryDeadline;
-      const newUnitPrice = allSelectedQuotes.length === 1 ? allSelectedQuotes[0].unitPrice : req.unitPrice;
+      const newUnitPrice = allSelectedQuotes.length === 1 ? allSelectedQuotes[0].unitPrice : undefined;
       const syncedQuotes = updatedItems.flatMap(it => it.quotes || []);
 
       all[index] = {
@@ -1668,11 +1787,19 @@ export const storage = {
     const updated = allRequests.filter(r => r.id !== requestId);
     if (updated.length === allRequests.length) return false;
 
+    pendingDeletedRequestIds.add(requestId);
     try {
       localStorage.setItem(REQUESTS_CLEARED_KEY, '1');
     } catch {}
     this.saveRequests(updated);
-    api.deleteRequest(requestId).catch(() => {});
+    trackMutation(
+      api
+        .deleteRequest(requestId)
+        .catch(() => false)
+        .finally(() => {
+          pendingDeletedRequestIds.delete(requestId);
+        })
+    );
     return true;
   },
 
@@ -2536,6 +2663,22 @@ export const storage = {
     window.dispatchEvent(new Event('storage-versions-updated'));
   },
 
+  hasPendingMutations(): boolean {
+    return (
+      inFlightMutations.size > 0 ||
+      pendingUpdatingRequestIds.size > 0 ||
+      pendingCreatingRequestIds.size > 0 ||
+      pendingDeletedRequestIds.size > 0
+    );
+  },
+
+  async waitForPendingMutations(timeoutMs = 5000): Promise<void> {
+    if (inFlightMutations.size === 0) return;
+    const allPending = Promise.allSettled(Array.from(inFlightMutations));
+    const timeout = new Promise<void>(resolve => setTimeout(resolve, timeoutMs));
+    await Promise.race([allPending.then(() => undefined), timeout]);
+  },
+
   async syncWithBackend(): Promise<boolean> {
     try {
       const [remoteRequests, remoteUsers, remoteVersions, remoteApproverSettings, remoteProjects] = await Promise.all([
@@ -2568,16 +2711,28 @@ export const storage = {
       }
       if (remoteRequests !== null && Array.isArray(remoteRequests)) {
         const currentLocal = this.getAllRequests();
-        const mergedRequests =
+        const filteredRemote = remoteRequests.filter(
+          r => r && !pendingDeletedRequestIds.has(r.id)
+        );
+        const mergedRemote =
           pendingUpdatingRequestIds.size > 0
-            ? remoteRequests.map(remoteReq => {
+            ? filteredRemote.map(remoteReq => {
                 if (pendingUpdatingRequestIds.has(remoteReq.id)) {
                   const localVersion = currentLocal.find(l => l.id === remoteReq.id);
                   return localVersion || remoteReq;
                 }
                 return remoteReq;
               })
-            : remoteRequests;
+            : filteredRemote;
+
+        const remoteIds = new Set(mergedRemote.map(r => r.id));
+        const pendingLocalCreates = currentLocal.filter(
+          r => pendingCreatingRequestIds.has(r.id) && !remoteIds.has(r.id)
+        );
+        const mergedRequests =
+          pendingLocalCreates.length > 0
+            ? [...pendingLocalCreates, ...mergedRemote]
+            : mergedRemote;
         const currentRaw = localStorage.getItem(REQUESTS_STORAGE_KEY);
         const nextRaw = JSON.stringify(mergedRequests);
         if (mergedRequests.length === 0) {

@@ -83,6 +83,9 @@ const parseCurrencyInput = (raw: string): number => {
     const parts = cleaned.split('.');
     if (parts.length > 2) {
       normalized = parts.join('');
+    } else if (parts[0] !== '0' && parts[1]?.length === 3) {
+      // Padrão pt-BR: ponto seguido de 3 dígitos sem vírgula indica separador de milhar (ex.: 1.500 -> 1500)
+      normalized = parts.join('');
     } else {
       normalized = cleaned;
     }
@@ -98,6 +101,7 @@ interface CurrencyInputProps {
   onChange: (value: number) => void;
   placeholder?: string;
   className?: string;
+  disabled?: boolean;
 }
 
 const CurrencyInput: React.FC<CurrencyInputProps> = ({
@@ -105,6 +109,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
   onChange,
   placeholder = '0,00',
   className = '',
+  disabled = false,
 }) => {
   const [isFocused, setIsFocused] = useState(false);
   const [inputText, setInputText] = useState(() => formatDecimalBR(value));
@@ -116,6 +121,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
   }, [value, isFocused]);
 
   const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    if (disabled) return;
     setIsFocused(true);
     const rawEditable = value && value > 0 ? value.toFixed(2).replace('.', ',') : '';
     setInputText(rawEditable);
@@ -123,12 +129,14 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     const next = e.target.value.replace(/[^\d.,]/g, '');
     setInputText(next);
     onChange(parseCurrencyInput(next));
   };
 
   const handleBlur = () => {
+    if (disabled) return;
     setIsFocused(false);
     const numeric = parseCurrencyInput(inputText);
     onChange(numeric);
@@ -143,6 +151,7 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
       onFocus={handleFocus}
       onChange={handleChange}
       onBlur={handleBlur}
+      disabled={disabled}
       placeholder={placeholder}
       className={className}
     />
@@ -296,21 +305,24 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
   const [autoStatusNote, setAutoStatusNote] = useState<string>('');
 
   // Initialize items and quotes
-  // IMPORTANTE: Se a solicitação já foi aprovada, exibe SOMENTE o orçamento aprovado para o comprador
+  // IMPORTANTE: Mantém TODAS as cotações concorrentes no estado para preservar auditoria no banco;
+  // quando isApproved === true, a filtragem para exibir apenas a vencedora é somente visual no JSX.
+  const ensureOneSelectedQuote = (quotes: ProductQuote[]): ProductQuote[] => {
+    if (quotes.length === 0) return quotes;
+    const hasWinner = quotes.some(q => q.selected);
+    if (hasWinner) return quotes;
+    const matchIdx = quotes.findIndex(
+      q => q.supplier === request.supplier || q.totalPrice === request.totalPrice
+    );
+    const targetIdx = matchIdx >= 0 ? matchIdx : 0;
+    return quotes.map((q, idx) => ({ ...q, selected: idx === targetIdx }));
+  };
+
   const [itemsQuotes, setItemsQuotes] = useState<ItemQuotesState[]>(() => {
     if (request.items && request.items.length > 0) {
       return request.items.map((it, idx) => {
         if (it.quotes && it.quotes.length > 0) {
-          let list = it.quotes.map(q => ({ ...q }));
-          if (isApproved) {
-            const winners = list.filter(q => q.selected);
-            if (winners.length > 0) {
-              list = [winners[0]];
-            } else {
-              const match = list.find(q => q.supplier === request.supplier || q.totalPrice === request.totalPrice);
-              list = [match ? { ...match, selected: true } : { ...list[0], selected: true }];
-            }
-          }
+          const list = ensureOneSelectedQuote(it.quotes.map(q => ({ ...q })));
           return {
             itemId: it.id || `item-${idx}`,
             itemName: it.name,
@@ -322,16 +334,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
         }
         // If single item in items array and request has top-level quotes
         if (request.items!.length === 1 && request.quotes && request.quotes.length > 0) {
-          let list = request.quotes.map(q => ({ ...q }));
-          if (isApproved) {
-            const winners = list.filter(q => q.selected);
-            if (winners.length > 0) {
-              list = [winners[0]];
-            } else {
-              const match = list.find(q => q.supplier === request.supplier || q.totalPrice === request.totalPrice);
-              list = [match ? { ...match, selected: true } : { ...list[0], selected: true }];
-            }
-          }
+          const list = ensureOneSelectedQuote(request.quotes.map(q => ({ ...q })));
           return {
             itemId: it.id || `item-${idx}`,
             itemName: it.name,
@@ -368,8 +371,8 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     }
 
     // Single item from request top-level fields
-    let quotesList: ProductQuote[] = (request.quotes && request.quotes.length > 0)
-      ? request.quotes.map(q => ({ ...q }))
+    const quotesList: ProductQuote[] = (request.quotes && request.quotes.length > 0)
+      ? ensureOneSelectedQuote(request.quotes.map(q => ({ ...q })))
       : [{
           id: generateQuoteId(),
           supplier: request.supplier || '',
@@ -383,16 +386,6 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
           notes: '',
           selected: true,
         }];
-
-    if (isApproved) {
-      const winners = quotesList.filter(q => q.selected);
-      if (winners.length > 0) {
-        quotesList = [winners[0]];
-      } else {
-        const match = quotesList.find(q => q.supplier === request.supplier || q.totalPrice === request.totalPrice);
-        quotesList = [match ? { ...match, selected: true } : { ...quotesList[0], selected: true }];
-      }
-    }
 
     return [{
       itemId: 'item-main',
@@ -453,6 +446,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     field: keyof ProductQuote,
     value: any
   ) => {
+    if (isApproved) return;
     setItemsQuotes(prev => {
       const copy = prev.map((item, iIdx) => {
         if (iIdx !== itemIndex) return item;
@@ -478,6 +472,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
 
   // Helper to select a winning quote for an item
   const handleSelectQuote = (itemIndex: number, quoteIndex: number) => {
+    if (isApproved) return;
     setItemsQuotes(prev => {
       return prev.map((item, iIdx) => {
         if (iIdx !== itemIndex) return item;
@@ -554,10 +549,11 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
         if (iIdx !== itemIndex) return item;
         if (item.quotes.length <= 1) return item;
         const quoteToRemove = item.quotes[quoteIndex];
-        const filtered = item.quotes.filter((_, qIdx) => qIdx !== quoteIndex);
-        if (quoteToRemove.selected && filtered.length > 0) {
-          filtered[0].selected = true;
-        }
+        const filtered = item.quotes
+          .filter((_, qIdx) => qIdx !== quoteIndex)
+          .map((q, idx) =>
+            quoteToRemove?.selected && idx === 0 ? { ...q, selected: true } : q
+          );
         return { ...item, quotes: filtered };
       });
     });
@@ -565,7 +561,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
 
   // Compute consolidated values from selected quotes (sem duplicar textos iguais)
   const selectedQuotes = itemsQuotes.map(it => it.quotes.find(q => q.selected) || it.quotes[0]);
-  const consolidatedTotalPrice = selectedQuotes.reduce((acc, q) => acc + (q?.totalPrice || 0), 0);
+  const consolidatedTotalPrice =
+    Math.round(selectedQuotes.reduce((acc, q) => acc + (q?.totalPrice || 0), 0) * 100) / 100;
+  const consolidatedShippingCost =
+    Math.round(selectedQuotes.reduce((acc, q) => acc + (q?.shippingCost || 0), 0) * 100) / 100;
   const uniqueJoin = (values: Array<string | undefined>, sep: string) =>
     Array.from(new Set(values.map(v => v?.trim()).filter((v): v is string => Boolean(v)))).join(sep);
 
@@ -573,6 +572,22 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
   const primaryPaymentMethod = uniqueJoin(selectedQuotes.map(q => q?.paymentMethod), ' | ');
   const primaryPaymentTerms = uniqueJoin(selectedQuotes.map(q => q?.paymentTerms), ' | ');
   const primaryDeliveryDeadline = uniqueJoin(selectedQuotes.map(q => q?.deliveryDeadline), ' | ');
+
+  // Valida se todos os itens da solicitação possuem fornecedor e valor válido na cotação vencedora
+  const validateAllItemsQuoted = (): string | null => {
+    for (let idx = 0; idx < itemsQuotes.length; idx++) {
+      const item = itemsQuotes[idx];
+      const winner = item.quotes.find(q => q.selected) || item.quotes[0];
+      const itemLabel = itemsQuotes.length > 1 ? ` do Item #${idx + 1} (${item.itemName})` : '';
+      if (!winner || (winner.totalPrice || 0) <= 0) {
+        return `Informe um valor válido maior que zero na cotação vencedora${itemLabel}.`;
+      }
+      if (!winner.supplier || !winner.supplier.trim()) {
+        return `Informe a Razão Social / Fornecedor na cotação vencedora${itemLabel}.`;
+      }
+    }
+    return null;
+  };
 
   // Normaliza os links de cada cotação antes de persistir
   const sanitizeQuotes = (quotes: ProductQuote[]): ProductQuote[] =>
@@ -590,19 +605,24 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
     setError('');
 
     // Trava de segurança: Solicitação precisa estar liberada para compra após aprovação
-    if ((status === 'compra_realizada' || status === 'pedido_em_atraso' || status === 'entregue') && !releaseInfo.isReleased && buyer.role !== 'master') {
-      setError(`Atenção: Esta solicitação ainda não está liberada para compra (${releaseInfo.badgeLabel}). Obtenha a aprovação necessária antes de marcar como compra realizada, entregue ou em atraso.`);
+    if (
+      (status === 'compra_realizada' ||
+        status === 'em_transito' ||
+        status === 'entrega_parcial' ||
+        status === 'pedido_em_atraso' ||
+        status === 'entregue') &&
+      !releaseInfo.isReleased &&
+      buyer.role !== 'master'
+    ) {
+      setError(`Atenção: Esta solicitação ainda não está liberada para compra (${releaseInfo.badgeLabel}). Obtenha a aprovação necessária antes de avançar para esta etapa.`);
       return;
     }
 
-    // Na Central de Compras sempre tem que ter valor definido pelos compradores
+    // Na Central de Compras todos os itens precisam ter fornecedor e valor definido
     if (status !== 'cancelado') {
-      if (consolidatedTotalPrice <= 0) {
-        setError('Na Central de Compras é obrigatório informar ao menos um orçamento com valor válido.');
-        return;
-      }
-      if (!primarySupplier.trim()) {
-        setError('Por favor, informe a Razão Social / Fornecedor do orçamento vencedor.');
+      const validationError = validateAllItemsQuoted();
+      if (validationError) {
+        setError(validationError);
         return;
       }
     }
@@ -616,7 +636,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
 
     const sanitizedAllQuotes = itemsQuotes.flatMap(it => sanitizeQuotes(it.quotes));
 
-    // Prepare updated items with their respective quotes (preserving item.linkUrl)
+    // Prepare updated items with their respective quotes (preserving item.linkUrl e todas as cotações concorrentes)
     const updatedItems: RequestItem[] | undefined = request.items
       ? request.items.map((it, idx) => ({
           ...it,
@@ -632,12 +652,12 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
         status,
         purchaseOrderNumber: request.purchaseOrderNumber,
         supplier: primarySupplier,
-        unitPrice: firstSelected?.unitPrice || undefined,
+        unitPrice: selectedQuotes.length === 1 ? (firstSelected?.unitPrice ?? 0) : undefined,
         totalPrice: consolidatedTotalPrice,
-        shippingCost: firstSelected?.shippingCost || 0,
-        paymentMethod: primaryPaymentMethod || undefined,
-        paymentTerms: primaryPaymentTerms || undefined,
-        deliveryDeadline: primaryDeliveryDeadline || undefined,
+        shippingCost: consolidatedShippingCost,
+        paymentMethod: primaryPaymentMethod,
+        paymentTerms: primaryPaymentTerms,
+        deliveryDeadline: primaryDeliveryDeadline,
         purchaseDate:
           request.purchaseDate ||
           (status === 'compra_realizada' || status === 'em_transito' || status === 'entregue'
@@ -667,12 +687,9 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
   const handleSendToApprovers = async () => {
     if (isSaving) return;
     setError('');
-    if (consolidatedTotalPrice <= 0) {
-      setError('Para enviar à alçada de aprovadores, preencha o valor da cotação.');
-      return;
-    }
-    if (!primarySupplier.trim()) {
-      setError('Por favor, preencha o fornecedor do orçamento escolhido antes de enviar para aprovação.');
+    const validationError = validateAllItemsQuoted();
+    if (validationError) {
+      setError(`Para enviar à alçada de aprovadores: ${validationError}`);
       return;
     }
 
@@ -693,12 +710,12 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
         status: 'em_aprovacao',
         purchaseOrderNumber: request.purchaseOrderNumber,
         supplier: primarySupplier,
-        unitPrice: firstSelected?.unitPrice || undefined,
+        unitPrice: selectedQuotes.length === 1 ? (firstSelected?.unitPrice ?? 0) : undefined,
         totalPrice: consolidatedTotalPrice,
-        shippingCost: firstSelected?.shippingCost || 0,
-        paymentMethod: primaryPaymentMethod || undefined,
-        paymentTerms: primaryPaymentTerms || undefined,
-        deliveryDeadline: primaryDeliveryDeadline || undefined,
+        shippingCost: consolidatedShippingCost,
+        paymentMethod: primaryPaymentMethod,
+        paymentTerms: primaryPaymentTerms,
+        deliveryDeadline: primaryDeliveryDeadline,
         purchaseDate:
           request.purchaseDate ||
           (status === 'compra_realizada' || status === 'em_transito' || status === 'entregue'
@@ -1288,8 +1305,21 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
 
                   {/* Multiple Quotes List for this product */}
                   <div className="space-y-4">
+                    {isApproved && item.quotes.length > 1 && (
+                      <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 flex items-center gap-2">
+                        <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                        <span>
+                          Orçamento homologado pela Diretoria (campos financeiros travados). Outras{' '}
+                          <strong>{item.quotes.length - 1}</strong> cotação(ões) concorrente(s) permanecem preservadas no histórico para auditoria.
+                        </span>
+                      </div>
+                    )}
                     {item.quotes.map((quote, quoteIdx) => {
                       const isWinning = quote.selected;
+                      // Em pedidos já aprovados, oculta visualmente as concorrentes sem removê-las do estado/banco
+                      if (isApproved && !isWinning) {
+                        return null;
+                      }
                       const isBestPrice = minPrice !== null && quote.totalPrice > 0 && quote.totalPrice === minPrice && item.quotes.length > 1;
 
                       return (
@@ -1360,9 +1390,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 <input
                                   type="text"
                                   value={quote.supplier}
+                                  disabled={isApproved}
                                   onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'supplier', e.target.value)}
                                   placeholder="ex: Kalunga, Dell Computadores, SKF..."
-                                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-hidden font-medium"
+                                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-hidden font-medium disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                                 />
                               </div>
 
@@ -1373,9 +1404,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 </label>
                                 <CurrencyInput
                                   value={quote.unitPrice}
+                                  disabled={isApproved}
                                   onChange={(val) => handleQuoteChange(itemIdx, quoteIdx, 'unitPrice', val)}
                                   placeholder="0,00"
-                                  className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden"
+                                  className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                                 />
                               </div>
 
@@ -1386,9 +1418,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 </label>
                                 <CurrencyInput
                                   value={quote.shippingCost}
+                                  disabled={isApproved}
                                   onChange={(val) => handleQuoteChange(itemIdx, quoteIdx, 'shippingCost', val)}
                                   placeholder="0,00"
-                                  className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden"
+                                  className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                                 />
                               </div>
 
@@ -1399,9 +1432,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 </label>
                                 <CurrencyInput
                                   value={quote.totalPrice}
+                                  disabled={isApproved}
                                   onChange={(val) => handleQuoteChange(itemIdx, quoteIdx, 'totalPrice', val)}
                                   placeholder="0,00"
-                                  className="w-full px-2.5 py-2 text-xs bg-white border-2 border-cyan-600 rounded-lg font-bold text-cyan-900 focus:ring-2 focus:ring-cyan-500 outline-hidden"
+                                  className="w-full px-2.5 py-2 text-xs bg-white border-2 border-cyan-600 rounded-lg font-bold text-cyan-900 focus:ring-2 focus:ring-cyan-500 outline-hidden disabled:bg-slate-100 disabled:border-slate-300 disabled:text-slate-700 disabled:cursor-not-allowed"
                                 />
                               </div>
                             </div>
@@ -1425,10 +1459,12 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 <input
                                   type="text"
                                   value={quote.paymentMethod || ''}
+                                  disabled={isApproved}
                                   onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'paymentMethod', e.target.value)}
                                   placeholder="Selecione ou digite a forma..."
-                                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden font-medium"
+                                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden font-medium disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                                 />
+                                {!isApproved && (
                                 <div className="space-y-1">
                                   <span className="text-[10px] text-slate-400 font-medium block">Opções rápidas:</span>
                                   <div className="flex flex-wrap gap-1">
@@ -1461,6 +1497,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                     })}
                                   </div>
                                 </div>
+                                )}
                               </div>
 
                               {/* Campo de Prazo de Pagamento */}
@@ -1472,10 +1509,12 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 <input
                                   type="text"
                                   value={quote.paymentTerms || ''}
+                                  disabled={isApproved}
                                   onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'paymentTerms', e.target.value)}
                                   placeholder="ex: À vista, 15 dias, 30 dias..."
-                                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden"
+                                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                                 />
+                                {!isApproved && (
                                 <div className="space-y-1">
                                   <span className="text-[10px] text-slate-400 font-medium block">Sugestões de prazo:</span>
                                   <div className="flex flex-wrap items-center gap-1">
@@ -1491,6 +1530,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                     ))}
                                   </div>
                                 </div>
+                                )}
                               </div>
 
                               {/* Campo de Prazo de Entrega */}
@@ -1502,10 +1542,12 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 <input
                                   type="text"
                                   value={quote.deliveryDeadline || ''}
+                                  disabled={isApproved}
                                   onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'deliveryDeadline', e.target.value)}
                                   placeholder="ex: 5 dias úteis, 15 dias corridos, Pronta entrega..."
-                                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden"
+                                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md text-slate-900 focus:ring-2 focus:ring-cyan-500 outline-hidden disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                                 />
+                                {!isApproved && (
                                 <div className="space-y-1">
                                   <span className="text-[10px] text-slate-400 font-medium block">Sugestões de entrega:</span>
                                   <div className="flex flex-wrap items-center gap-1">
@@ -1521,6 +1563,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                     ))}
                                   </div>
                                 </div>
+                                )}
                               </div>
 
                             </div>
@@ -1536,9 +1579,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                   <input
                                     type="text"
                                     value={quote.linkUrl || ''}
+                                    disabled={isApproved}
                                     onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'linkUrl', e.target.value)}
                                     placeholder="https://fornecedor.com.br/produto-ou-proposta"
-                                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-700 placeholder-slate-400 focus:bg-white focus:ring-2 focus:ring-cyan-500 outline-hidden"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-700 placeholder-slate-400 focus:bg-white focus:ring-2 focus:ring-cyan-500 outline-hidden disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                                   />
                                   {quote.linkUrl && quote.linkUrl.trim() && (
                                     <a
@@ -1563,9 +1607,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                                 <input
                                   type="text"
                                   value={quote.notes || ''}
+                                  disabled={isApproved}
                                   onChange={(e) => handleQuoteChange(itemIdx, quoteIdx, 'notes', e.target.value)}
                                   placeholder="ex: desconto concedido, frete CIF incluso..."
-                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-700 placeholder-slate-400 focus:bg-white focus:ring-2 focus:ring-cyan-500 outline-hidden"
+                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-700 placeholder-slate-400 focus:bg-white focus:ring-2 focus:ring-cyan-500 outline-hidden disabled:bg-slate-100 disabled:text-slate-600 disabled:cursor-not-allowed"
                                 />
                               </div>
                             </div>

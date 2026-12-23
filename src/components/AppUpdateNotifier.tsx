@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, Sparkles, X } from 'lucide-react';
+import { storage } from '../storage';
 
 interface AppUpdateNotifierProps {
   hasOpenModal: boolean;
@@ -91,10 +92,16 @@ export const AppUpdateNotifier: React.FC<AppUpdateNotifierProps> = ({ hasOpenMod
     return hasOpenModalRef.current || hasDomModalOpen();
   }, []);
 
-  const triggerReload = useCallback((buildId?: string | null) => {
+  const triggerReload = useCallback(async (buildId?: string | null) => {
     if (isReloadingRef.current) return;
     isReloadingRef.current = true;
     setIsReloading(true);
+    try {
+      // Aguarda qualquer gravação HTTP em andamento concluir antes de recarregar a página
+      await storage.waitForPendingMutations(4000);
+    } catch {
+      // Prossegue com o reload mesmo em caso de erro
+    }
     if (buildId) {
       markBuildAsReloaded(buildId);
     }

@@ -94,6 +94,26 @@ export async function runAutoMigrations() {
         id VARCHAR(100) PRIMARY KEY,
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+
+      -- Sequência atômica para geração de códigos S00001..SNNNNN sem colisão em concorrência
+      CREATE SEQUENCE IF NOT EXISTS purchase_request_code_seq START 1;
+    `);
+
+    // Sincroniza a sequência com o maior código numérico já existente em purchase_requests
+    await pool.query(`
+      SELECT setval(
+        'purchase_request_code_seq',
+        GREATEST(
+          COALESCE(
+            (SELECT MAX(CAST(SUBSTRING(code FROM '^S([0-9]+)$') AS BIGINT))
+             FROM purchase_requests
+             WHERE code ~ '^S[0-9]+$'),
+            0
+          ),
+          1
+        ),
+        (SELECT EXISTS (SELECT 1 FROM purchase_requests WHERE code ~ '^S[0-9]+$'))
+      );
     `);
 
     // Carga inicial única dos projetos / operações padrão

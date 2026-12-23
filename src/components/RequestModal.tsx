@@ -91,6 +91,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
     },
   ]);
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [simulateCollaborator, setSimulateCollaborator] = useState(false);
 
   const handleAddItem = () => {
@@ -120,8 +121,9 @@ export const RequestModal: React.FC<RequestModalProps> = ({
     });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError('');
 
     if (!reason.trim()) {
@@ -181,6 +183,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
     const primaryUnit = processedItems.length === 1 ? processedItems[0].unit : 'itens';
     const primaryLink = processedItems.find(it => it.linkUrl)?.linkUrl || '';
 
+    setIsSubmitting(true);
     try {
       const actingUser: User = simulateCollaborator
         ? {
@@ -191,7 +194,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
           }
         : currentUser;
 
-      const created = storage.createRequest(
+      const result = await storage.createRequestAsync(
         {
           title: primaryTitle,
           description: primaryDesc,
@@ -209,10 +212,17 @@ export const RequestModal: React.FC<RequestModalProps> = ({
         actingUser
       );
 
-      onRequestCreated(created);
+      if (!result.ok || !result.request) {
+        setError(result.error || 'Erro ao salvar solicitação no servidor. Tente novamente.');
+        return;
+      }
+
+      onRequestCreated(result.request);
     } catch (err) {
       console.error(err);
       setError('Erro ao salvar solicitação. Tente novamente.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -549,10 +559,11 @@ export const RequestModal: React.FC<RequestModalProps> = ({
               id="submit-request-button"
               form="purchase-request-form"
               type="submit"
-              className="flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-lg shadow-xs transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-lg shadow-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <Send className="w-4 h-4" />
-              Salvar Solicitação ({items.length})
+              {isSubmitting ? 'Salvando...' : `Salvar Solicitação (${items.length})`}
             </button>
           </div>
         </div>
