@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { PurchaseRequest, User } from '../types';
+import React, { useState, useMemo } from 'react';
+import { PurchaseRequest, RequestItem, User } from '../types';
 import { storage } from '../storage';
 import { formatDateTime } from '../utils';
-import { X, PackageCheck, PackageOpen, CheckCircle2, AlertCircle, Package } from 'lucide-react';
+import { X, PackageCheck, PackageOpen, CheckCircle2, AlertCircle, Package, Check } from 'lucide-react';
 
 interface DeliveryReceiptModalProps {
   request: PurchaseRequest;
@@ -11,21 +11,83 @@ interface DeliveryReceiptModalProps {
   onConfirmed: (receiptType: 'parcial' | 'completo') => void;
 }
 
+const getItemKey = (item: RequestItem, idx: number): string => item.id || `idx-${idx}`;
+
 export const DeliveryReceiptModal: React.FC<DeliveryReceiptModalProps> = ({
   request,
   currentUser,
   onClose,
   onConfirmed,
 }) => {
-  const [receiptType, setReceiptType] = useState<'parcial' | 'completo'>('completo');
+  const items = request.items || [];
+  const allItemKeys = useMemo(() => items.map((it, idx) => getItemKey(it, idx)), [items]);
+
+  const prevReceivedKeys = useMemo(
+    () =>
+      items
+        .map((it, idx) => (it.received ? getItemKey(it, idx) : null))
+        .filter((k): k is string => Boolean(k)),
+    [items]
+  );
+
+  const hasPreviousPartialSelection =
+    request.purchaseStatus === 'entrega_parcial' &&
+    prevReceivedKeys.length > 0 &&
+    prevReceivedKeys.length < items.length;
+
+  const [selectedItemKeys, setSelectedItemKeys] = useState<string[]>(() => {
+    if (hasPreviousPartialSelection) {
+      return prevReceivedKeys;
+    }
+    return allItemKeys;
+  });
+
+  const [receiptType, setReceiptType] = useState<'parcial' | 'completo'>(() =>
+    hasPreviousPartialSelection ? 'parcial' : 'completo'
+  );
   const [notes, setNotes] = useState(request.deliveryReceiptNotes || '');
   const [error, setError] = useState('');
+
+  const selectedSet = useMemo(() => new Set(selectedItemKeys), [selectedItemKeys]);
+  const allSelected = items.length > 0 && selectedItemKeys.length === items.length;
+
+  const handleToggleItem = (key: string) => {
+    setSelectedItemKeys((prev) => {
+      const exists = prev.includes(key);
+      const next = exists ? prev.filter((k) => k !== key) : [...prev, key];
+      if (items.length > 0) {
+        setReceiptType(next.length === items.length ? 'completo' : 'parcial');
+      }
+      return next;
+    });
+  };
+
+  const handleToggleAll = () => {
+    if (allSelected) {
+      setSelectedItemKeys([]);
+      setReceiptType('parcial');
+    } else {
+      setSelectedItemKeys(allItemKeys);
+      setReceiptType('completo');
+    }
+  };
+
+  const handleSelectMode = (mode: 'parcial' | 'completo') => {
+    setReceiptType(mode);
+    if (mode === 'completo') {
+      setSelectedItemKeys(allItemKeys);
+    } else if (items.length > 0 && selectedItemKeys.length === items.length) {
+      // Ao trocar de Completo para Parcial, restaura os já recebidos ou limpa para o usuário marcar o que chegou
+      setSelectedItemKeys(hasPreviousPartialSelection ? prevReceivedKeys : []);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    const ok = storage.registerDeliveryReceipt(request.id, currentUser, receiptType, notes);
+    const keysToSave = receiptType === 'completo' ? allItemKeys : selectedItemKeys;
+    const ok = storage.registerDeliveryReceipt(request.id, currentUser, receiptType, notes, keysToSave);
     if (!ok) {
       const latest = storage.getRequestById(request.id);
       if (latest && (latest.purchaseStatus === 'entregue' || latest.purchaseStatus === 'cancelado')) {
@@ -100,27 +162,75 @@ export const DeliveryReceiptModal: React.FC<DeliveryReceiptModalProps> = ({
             </div>
           )}
 
-          {/* Ordered items reference */}
-          {request.items && request.items.length > 0 && (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-              <div className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
-                <Package className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Itens da Solicitação ({request.items.length})</span>
+          {/* Ordered items with selection checkboxes */}
+          {items.length > 0 && (
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>
+                    Itens da Solicitação ({selectedItemKeys.length}/{items.length} recebidos)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleAll}
+                  className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                >
+                  {allSelected ? 'Desmarcar todos' : 'Marcar todos'}
+                </button>
               </div>
-              <ul className="space-y-1 max-h-32 overflow-y-auto pr-1">
-                {request.items.map((item, idx) => (
-                  <li
-                    key={item.id || idx}
-                    className="text-xs text-slate-700 flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-100"
-                  >
-                    <span className="truncate font-medium">
-                      {idx + 1}. {item.name}
-                    </span>
-                    <span className="shrink-0 font-mono text-[11px] font-bold text-slate-600">
-                      {item.quantity} {item.unit}
-                    </span>
-                  </li>
-                ))}
+
+              <p className="text-[11px] text-slate-500">
+                Marque os itens que já chegaram. Marcar todos seleciona <strong>Recebido Completo</strong>; marcar apenas parte seleciona <strong>Entrega Parcial</strong>.
+              </p>
+
+              <ul className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                {items.map((item, idx) => {
+                  const key = getItemKey(item, idx);
+                  const isChecked = selectedSet.has(key);
+                  const wasPreviouslyReceived = Boolean(item.received);
+                  return (
+                    <li key={key}>
+                      <label
+                        className={`text-xs flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg border transition-all cursor-pointer select-none ${
+                          isChecked
+                            ? 'bg-emerald-50/80 border-emerald-300 text-slate-900'
+                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => handleToggleItem(key)}
+                            className="sr-only"
+                          />
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                              isChecked
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'bg-white border-slate-300 text-transparent'
+                            }`}
+                          >
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </span>
+                          <span className="truncate font-medium">
+                            {idx + 1}. {item.name}
+                          </span>
+                          {wasPreviouslyReceived && (
+                            <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              Já recebido
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] font-bold text-slate-600">
+                          {item.quantity} {item.unit}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -133,7 +243,7 @@ export const DeliveryReceiptModal: React.FC<DeliveryReceiptModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => setReceiptType('completo')}
+                onClick={() => handleSelectMode('completo')}
                 className={`p-3.5 rounded-xl border-2 text-left transition-all cursor-pointer flex items-start gap-2.5 ${
                   receiptType === 'completo'
                     ? 'border-emerald-500 bg-emerald-50/80 ring-2 ring-emerald-200'
@@ -159,7 +269,7 @@ export const DeliveryReceiptModal: React.FC<DeliveryReceiptModalProps> = ({
 
               <button
                 type="button"
-                onClick={() => setReceiptType('parcial')}
+                onClick={() => handleSelectMode('parcial')}
                 className={`p-3.5 rounded-xl border-2 text-left transition-all cursor-pointer flex items-start gap-2.5 ${
                   receiptType === 'parcial'
                     ? 'border-amber-500 bg-amber-50/80 ring-2 ring-amber-200'
@@ -188,7 +298,7 @@ export const DeliveryReceiptModal: React.FC<DeliveryReceiptModalProps> = ({
           {/* Free-text observation */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Observação {receiptType === 'parcial' ? '(O que chegou / O que falta)' : '(Opcional)'}
+              Observação {receiptType === 'parcial' ? '(Detalhes opcionais — ex: quantidade parcial)' : '(Opcional)'}
             </label>
             <textarea
               rows={3}
@@ -196,7 +306,7 @@ export const DeliveryReceiptModal: React.FC<DeliveryReceiptModalProps> = ({
               onChange={(e) => setNotes(e.target.value)}
               placeholder={
                 receiptType === 'parcial'
-                  ? 'Ex: Chegaram os 4 combos sem fio e os 3 SSDs. Faltam os mousepads...'
+                  ? 'Ex: Do item 1 chegaram apenas 2 de 4 unidades; demais itens marcados acima conferidos...'
                   : 'Observação opcional sobre o recebimento (ex: conferido e entregue no setor)...'
               }
               className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden resize-none bg-white"

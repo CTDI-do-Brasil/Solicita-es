@@ -1172,7 +1172,8 @@ export const storage = {
     requestId: string,
     requester: User,
     receiptType: 'parcial' | 'completo',
-    notes?: string
+    notes?: string,
+    receivedItemIds?: string[]
   ): boolean {
     const all = this.getAllRequests();
     const index = all.findIndex(r => r.id === requestId);
@@ -1186,8 +1187,33 @@ export const storage = {
     const now = new Date().toISOString();
     const trimmedNotes = notes !== undefined ? notes.trim() : '';
 
+    const receivedSet = receivedItemIds ? new Set(receivedItemIds) : null;
+    const updatedItems =
+      req.items && req.items.length > 0
+        ? req.items.map((it, idx) => {
+            const key = it.id || `idx-${idx}`;
+            if (receiptType === 'completo') {
+              return {
+                ...it,
+                received: true,
+                receivedAt: it.receivedAt || now,
+              };
+            }
+            if (receivedSet) {
+              const isReceived = receivedSet.has(key);
+              return {
+                ...it,
+                received: isReceived,
+                receivedAt: isReceived ? it.receivedAt || now : undefined,
+              };
+            }
+            return it;
+          })
+        : req.items;
+
     all[index] = {
       ...req,
+      items: updatedItems,
       purchaseStatus: receiptType === 'completo' ? 'entregue' : 'entrega_parcial',
       deliveryReceiptStatus: receiptType,
       deliveryReceiptNotes: trimmedNotes || req.deliveryReceiptNotes || undefined,
@@ -1197,7 +1223,14 @@ export const storage = {
     };
 
     this.saveRequests(all);
-    trackMutation(api.updateRequest(all[index]).catch(() => null));
+    pendingUpdatingRequestIds.add(requestId);
+    trackMutation(
+      api.updateRequest(all[index])
+        .catch(() => null)
+        .finally(() => {
+          pendingUpdatingRequestIds.delete(requestId);
+        })
+    );
     return true;
   },
 

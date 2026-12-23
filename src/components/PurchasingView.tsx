@@ -1001,31 +1001,54 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                         )}
 
                         {/* Callout de Entrega Parcial (Permanece em Compras Realizadas até Recebido Completo) */}
-                        {req.purchaseStatus === 'entrega_parcial' && (
-                          <div 
-                            id={`callout-entrega-parcial-${req.id}`}
-                            className="p-2.5 bg-amber-50/90 rounded-xl border border-amber-300 text-xs text-amber-950 mt-1 flex items-start justify-between gap-2 shadow-2xs"
-                          >
-                            <div className="flex items-start gap-2 min-w-0">
-                              <PackageOpen className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                              <div className="min-w-0">
-                                <span>
-                                  <strong>Entrega Parcial:</strong> Registrada
-                                  {req.deliveryReceivedBy ? ` por ${req.deliveryReceivedBy}` : ''}
-                                  {req.deliveryReceivedAt ? ` em ${formatDateTime(req.deliveryReceivedAt)}` : ''}. Aguardando recebimento completo para mover ao Histórico.
-                                </span>
-                                {req.deliveryReceiptNotes && (
-                                  <p className="text-amber-900 mt-1 whitespace-pre-line font-medium">
-                                    Obs.: {req.deliveryReceiptNotes}
-                                  </p>
-                                )}
+                        {req.purchaseStatus === 'entrega_parcial' && (() => {
+                          const totalItems = req.items?.length || 0;
+                          const receivedCount = req.items ? req.items.filter(i => i.received).length : 0;
+                          return (
+                            <div 
+                              id={`callout-entrega-parcial-${req.id}`}
+                              className="p-2.5 bg-amber-50/90 rounded-xl border border-amber-300 text-xs text-amber-950 mt-1 flex items-start justify-between gap-2 shadow-2xs"
+                            >
+                              <div className="flex items-start gap-2 min-w-0 flex-1">
+                                <PackageOpen className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                                <div className="min-w-0 space-y-1">
+                                  <span>
+                                    <strong>Entrega Parcial:</strong> Registrada
+                                    {req.deliveryReceivedBy ? ` por ${req.deliveryReceivedBy}` : ''}
+                                    {req.deliveryReceivedAt ? ` em ${formatDateTime(req.deliveryReceivedAt)}` : ''}.
+                                    {totalItems > 0 ? ` (${receivedCount}/${totalItems} ${totalItems === 1 ? 'item recebido' : 'itens recebidos'})` : ''}
+                                    {' '}Aguardando recebimento completo para mover ao Histórico.
+                                  </span>
+                                  {req.items && req.items.length > 0 && receivedCount > 0 && (
+                                    <div className="flex flex-wrap gap-1 pt-0.5">
+                                      {req.items.map((it, idx) => (
+                                        <span
+                                          key={it.id || idx}
+                                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                                            it.received
+                                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                              : 'bg-white text-amber-900 border-amber-200'
+                                          }`}
+                                        >
+                                          {it.received ? '✓ ' : '⏳ '}
+                                          {it.name}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {req.deliveryReceiptNotes && (
+                                    <p className="text-amber-900 mt-1 whitespace-pre-line font-medium">
+                                      Obs.: {req.deliveryReceiptNotes}
+                                    </p>
+                                  )}
+                                </div>
                               </div>
+                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 bg-amber-200/90 px-2 py-0.5 rounded border border-amber-400 shrink-0">
+                                {totalItems > 0 ? `Parcial (${receivedCount}/${totalItems})` : 'Entrega Parcial'}
+                              </span>
                             </div>
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900 bg-amber-200/90 px-2 py-0.5 rounded border border-amber-400 shrink-0">
-                              Entrega Parcial
-                            </span>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         {/* Callout de Pedido Entregue (Histórico) */}
                         {req.purchaseStatus === 'entregue' && (

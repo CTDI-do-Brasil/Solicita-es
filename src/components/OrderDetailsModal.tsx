@@ -565,10 +565,23 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
           <div className="space-y-4">
             {request.items && request.items.length > 0 ? (
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                     <Package className="w-4 h-4 text-indigo-600" />
                     Itens Solicitados ({request.items.length})
+                    {(request.purchaseStatus === 'entrega_parcial' || request.purchaseStatus === 'entregue') && (
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border normal-case ${
+                          request.purchaseStatus === 'entregue'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : 'bg-amber-100 text-amber-900 border-amber-300'
+                        }`}
+                      >
+                        {request.purchaseStatus === 'entregue'
+                          ? `${request.items.length}/${request.items.length} recebidos`
+                          : `${request.items.filter(i => i.received).length}/${request.items.length} recebidos`}
+                      </span>
+                    )}
                   </h4>
                   <span className="text-xs text-slate-500 font-medium">
                     Total: <strong>{request.quantity} {request.unit}</strong>
@@ -576,20 +589,47 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                 </div>
 
                 <div className="space-y-2.5">
-                  {request.items.map((item, idx) => (
+                  {request.items.map((item, idx) => {
+                    const isItemReceived = request.purchaseStatus === 'entregue' || Boolean(item.received);
+                    const isItemPendingPartial = request.purchaseStatus === 'entrega_parcial' && !isItemReceived;
+                    return (
                     <div 
                       key={item.id || idx}
-                      className="p-3.5 bg-slate-50/90 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors"
+                      className={`p-3.5 rounded-xl border transition-colors ${
+                        isItemReceived
+                          ? 'bg-emerald-50/50 border-emerald-200'
+                          : isItemPendingPartial
+                          ? 'bg-amber-50/40 border-amber-200'
+                          : 'bg-slate-50/90 border-slate-200 hover:border-slate-300'
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-2.5">
-                          <span className="shrink-0 w-6 h-6 rounded-lg bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center mt-0.5">
-                            {idx + 1}
+                          <span className={`shrink-0 w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center mt-0.5 ${
+                            isItemReceived
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-indigo-100 text-indigo-700'
+                          }`}>
+                            {isItemReceived ? <Check className="w-3.5 h-3.5" /> : idx + 1}
                           </span>
                           <div>
-                            <h5 className="text-sm font-bold text-slate-900 leading-snug">
-                              {item.name}
-                            </h5>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h5 className="text-sm font-bold text-slate-900 leading-snug">
+                                {item.name}
+                              </h5>
+                              {isItemReceived && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 inline-flex items-center gap-1">
+                                  <Check className="w-3 h-3" />
+                                  Recebido{item.receivedAt ? ` (${formatDate(item.receivedAt)})` : ''}
+                                </span>
+                              )}
+                              {isItemPendingPartial && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 inline-flex items-center gap-1">
+                                  <Clock className="w-3 h-3" />
+                                  Aguardando entrega
+                                </span>
+                              )}
+                            </div>
                             {item.description && (
                               <p className="text-xs text-slate-600 mt-1 whitespace-pre-line leading-relaxed">
                                 {item.description}
@@ -619,7 +659,8 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                         </div>
                       )}
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               </div>
             ) : (

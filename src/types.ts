@@ -165,6 +165,8 @@ export interface RequestItem {
   unit: string;
   linkUrl?: string;
   quotes?: ProductQuote[];
+  received?: boolean;
+  receivedAt?: string;
 }
 
 export interface PurchaseRequest {

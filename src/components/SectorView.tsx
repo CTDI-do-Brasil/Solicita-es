@@ -733,25 +733,53 @@ export const SectorView: React.FC<SectorViewProps> = ({
                           </span>
                         </div>
 
-                        {req.purchaseStatus === 'entrega_parcial' && (
-                          <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
-                            <PackageOpen className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                            <div className="min-w-0">
-                              <span className="font-bold">Entrega Parcial registrada</span>
-                              {req.deliveryReceivedAt && (
-                                <span className="text-amber-800">
-                                  {' '}em {formatDateTime(req.deliveryReceivedAt)}
-                                  {req.deliveryReceivedBy ? ` por ${req.deliveryReceivedBy}` : ''}
-                                </span>
-                              )}
-                              {req.deliveryReceiptNotes && (
-                                <p className="text-amber-900 mt-0.5 whitespace-pre-line">
-                                  {req.deliveryReceiptNotes}
-                                </p>
-                              )}
+                        {req.purchaseStatus === 'entrega_parcial' && (() => {
+                          const totalItems = req.items?.length || 0;
+                          const receivedCount = req.items ? req.items.filter(i => i.received).length : 0;
+                          return (
+                            <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-start gap-2">
+                              <PackageOpen className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-bold">Entrega Parcial registrada</span>
+                                  {totalItems > 0 && (
+                                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-950 border border-amber-300">
+                                      {receivedCount}/{totalItems} {totalItems === 1 ? 'item recebido' : 'itens recebidos'}
+                                    </span>
+                                  )}
+                                  {req.deliveryReceivedAt && (
+                                    <span className="text-amber-800">
+                                      em {formatDateTime(req.deliveryReceivedAt)}
+                                      {req.deliveryReceivedBy ? ` por ${req.deliveryReceivedBy}` : ''}
+                                    </span>
+                                  )}
+                                </div>
+                                {req.items && req.items.length > 0 && receivedCount > 0 && (
+                                  <div className="flex flex-wrap gap-1 pt-0.5">
+                                    {req.items.map((it, idx) => (
+                                      <span
+                                        key={it.id || idx}
+                                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
+                                          it.received
+                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                            : 'bg-white text-amber-900 border-amber-200'
+                                        }`}
+                                      >
+                                        {it.received ? '✓ ' : '⏳ '}
+                                        {it.name}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                {req.deliveryReceiptNotes && (
+                                  <p className="text-amber-900 mt-0.5 whitespace-pre-line">
+                                    {req.deliveryReceiptNotes}
+                                  </p>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         {req.purchaseStatus === 'entregue' && (req.deliveryReceiptNotes || req.deliveryReceivedBy) && (
                           <div className="mt-2 p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-950 flex items-start gap-2">
