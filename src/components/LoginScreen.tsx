@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { User, SectorType } from '../types';
 import { storage } from '../storage';
+import { api } from '../services/api';
 import { getSectorColor, isLocalEnvironment } from '../utils';
 import { DEMO_USERS } from '../mockData';
 import { 
@@ -26,6 +27,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [activeTab, setActiveTab] = useState<'master' | 'aprovadores' | 'compras' | 'gestores' | 'colaboradores'>('aprovadores');
 
   const masterUser = users.find(u => u.role === 'master') || {
@@ -38,52 +40,72 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
     createdAt: '2026-01-01T00:00:00Z',
   };
 
-  const handleFormLogin = (e: React.FormEvent) => {
+  const handleFormLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
 
-    if (!email.trim()) {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = password.trim();
+
+    if (!cleanEmail) {
       setErrorMessage('Por favor, informe seu e-mail corporativo.');
       return;
     }
 
-    const cleanEmail = email.trim().toLowerCase();
-    if (cleanEmail === 'dev@empresa.com' || cleanEmail === 'dev' || cleanEmail === 'master') {
-      const masterExpected = masterUser.password || '123456';
-      if (password.trim() && password.trim() !== masterExpected && password.trim() !== 'dev' && password.trim() !== 'master') {
-        setErrorMessage('Senha incorreta para o usuário Master.');
-        return;
-      }
-      onLogin(masterUser);
-      return;
-    }
-
-    const found = users.find(u => u.email.toLowerCase() === cleanEmail);
-    if (!found) {
-      setErrorMessage(
-        isLocal 
-          ? 'Usuário não encontrado com este e-mail. Utilize um dos botões de acesso rápido abaixo para testar.' 
-          : 'Usuário não encontrado com este e-mail. Verifique os dados digitados ou contate o administrador.'
-      );
-      return;
-    }
-
-    if (!password.trim()) {
+    if (!cleanPassword) {
       setErrorMessage('Por favor, informe a senha de acesso.');
       return;
     }
 
-    const expectedPassword = found.password || '123456';
-    if (password.trim() !== expectedPassword) {
-      setErrorMessage('Senha incorreta. Solicite a redefinição de senha ao gestor do seu setor.');
-      return;
-    }
+    setIsLoggingIn(true);
+    try {
+      const res = await api.login(cleanEmail, cleanPassword);
+      if (res.ok && res.user) {
+        onLogin(res.user);
+        return;
+      }
 
-    onLogin(found);
+      // Fallback offline exclusivo para ambiente local de desenvolvimento sem backend ativo
+      if (res.networkError && isLocal) {
+        const localSource = users.length > 1 ? users : DEMO_USERS;
+        const found = localSource.find(u => u.email && u.email.toLowerCase() === cleanEmail);
+        const demoMatch = DEMO_USERS.find(u => u.email && u.email.toLowerCase() === cleanEmail);
+        const expectedLocalPass = (demoMatch?.password || '123456').trim();
+        if (found && cleanPassword === expectedLocalPass) {
+          onLogin(found);
+          return;
+        }
+        setErrorMessage('E-mail ou senha incorretos (modo offline local).');
+        return;
+      }
+
+      setErrorMessage(
+        res.error || 'E-mail ou senha incorretos. Solicite a redefinição de senha ao gestor do seu setor.'
+      );
+    } finally {
+      setIsLoggingIn(false);
+    }
   };
 
-  const handleQuickLogin = (user: User) => {
-    onLogin(user);
+  const handleQuickLogin = async (user: User) => {
+    if (!isLocal) return;
+    setErrorMessage('');
+    setIsLoggingIn(true);
+    try {
+      const demoPass = DEMO_USERS.find(d => d.email.toLowerCase() === user.email.toLowerCase())?.password || '123456';
+      const res = await api.login(user.email, demoPass);
+      if (res.ok && res.user) {
+        onLogin(res.user);
+        return;
+      }
+      if (res.networkError) {
+        onLogin(user);
+        return;
+      }
+      setErrorMessage(res.error || 'Falha no acesso rápido local. Faça login com e-mail e senha.');
+    } finally {
+      setIsLoggingIn(false);
+    }
   };
 
   const demoSourceUsers = users.length > 1 ? users : DEMO_USERS;
@@ -170,10 +192,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
             <button
               id="submit-login-button"
               type="submit"
-              className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-transparent rounded-lg shadow-xs text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+              disabled={isLoggingIn}
+              className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-transparent rounded-lg shadow-xs text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-60 cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
-              Entrar no Sistema
+              {isLoggingIn ? 'Autenticando...' : 'Entrar no Sistema'}
             </button>
           </form>
 

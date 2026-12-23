@@ -8,6 +8,7 @@ import {
   APPROVAL_CHAIN,
 } from './types';
 import { storage } from './storage';
+import { api } from './services/api';
 import { Navbar, MasterViewMode } from './components/Navbar';
 import { LoginScreen } from './components/LoginScreen';
 import { SectorView } from './components/SectorView';
@@ -20,8 +21,9 @@ import { OrderDetailsModal } from './components/OrderDetailsModal';
 import { ApproversView } from './components/ApproversView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DevPasswordConfirmModal, DevPasswordConfirmRequest } from './components/DevPasswordConfirmModal';
+import { AppUpdateNotifier } from './components/AppUpdateNotifier';
 import { sendDesktopNotification, playNotificationSound, pushSystemNotification } from './components/NotificationCenter';
-import { getRequestPurchaseReleaseInfo, getApproverFromUser, getSectorColor, isUserApprover } from './utils';
+import { getRequestPurchaseReleaseInfo, getApproverFromUser, getSectorColor, isUserApprover, isLocalEnvironment } from './utils';
 import {
   ShieldAlert,
   ArrowLeft,
@@ -87,11 +89,36 @@ export default function App() {
   const [purchasingEditRequest, setPurchasingEditRequest] = useState<PurchaseRequest | null>(null);
   const [devConfirmRequest, setDevConfirmRequest] = useState<DevPasswordConfirmRequest | null>(null);
 
-  // Synchronize storage events
+  // Synchronize storage events and verify server session
   useEffect(() => {
     document.title = 'Nexus';
-    // Sincronizar com o banco de dados PostgreSQL
-    storage.syncWithBackend();
+
+    // Valida a sessão HttpOnly no servidor ao abrir a aplicação
+    (async () => {
+      const me = await api.getMe();
+      if (me.ok && me.user) {
+        storage.setCurrentUser(me.user);
+        setCurrentUser(me.user);
+        await storage.syncWithBackend();
+      } else if (me.unauthorized) {
+        if (storage.getCurrentUser()) {
+          storage.setCurrentUser(null);
+          setCurrentUser(null);
+          setImpersonatedUser(null);
+          setMasterViewMode('console');
+        }
+      } else if (me.networkError && isLocalEnvironment()) {
+        // Modo offline apenas em localhost
+        await storage.syncWithBackend();
+      }
+    })();
+
+    const handleAuthExpired = () => {
+      storage.setCurrentUser(null);
+      setCurrentUser(null);
+      setImpersonatedUser(null);
+      setMasterViewMode('console');
+    };
 
     const handleRequestsUpdate = () => {
       setRequestsVersion(v => v + 1);
@@ -125,6 +152,7 @@ export default function App() {
       setRequestsVersion(v => v + 1);
     };
 
+    window.addEventListener('nexus-auth-expired', handleAuthExpired);
     window.addEventListener('storage-requests-updated', handleRequestsUpdate);
     window.addEventListener('storage-users-updated', handleUsersUpdate);
     window.addEventListener('storage-auth-updated', handleAuthUpdate);
@@ -132,6 +160,7 @@ export default function App() {
     window.addEventListener('storage-projects-updated', handleProjectsUpdate);
 
     return () => {
+      window.removeEventListener('nexus-auth-expired', handleAuthExpired);
       window.removeEventListener('storage-requests-updated', handleRequestsUpdate);
       window.removeEventListener('storage-users-updated', handleUsersUpdate);
       window.removeEventListener('storage-auth-updated', handleAuthUpdate);
@@ -229,9 +258,11 @@ export default function App() {
     } else {
       setActiveAppArea('setor');
     }
+    storage.syncWithBackend();
   };
 
   const handleLogout = () => {
+    api.logout().catch(() => {});
     storage.setCurrentUser(null);
     setCurrentUser(null);
     setImpersonatedUser(null);
@@ -544,9 +575,21 @@ export default function App() {
     }
   };
 
+  const hasOpenModal =
+    showRequestModal ||
+    showUserModal ||
+    Boolean(selectedRequest) ||
+    Boolean(purchasingEditRequest) ||
+    Boolean(devConfirmRequest);
+
   // If user is not logged in, render the login screen
   if (!currentUser || !effectiveUser) {
-    return <LoginScreen onLogin={handleLogin} />;
+    return (
+      <>
+        <LoginScreen onLogin={handleLogin} />
+        <AppUpdateNotifier hasOpenModal={false} />
+      </>
+    );
   }
 
   const isPurchasingSector = currentUser.role === 'compras' || currentUser.sector === 'Compras';
@@ -1246,6 +1289,9 @@ export default function App() {
         request={devConfirmRequest}
         onClose={() => setDevConfirmRequest(null)}
       />
+
+      {/* Detector de novas versões em produção */}
+      <AppUpdateNotifier hasOpenModal={hasOpenModal} />
     </div>
   );
 }

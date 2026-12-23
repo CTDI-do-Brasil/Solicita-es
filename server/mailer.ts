@@ -5,13 +5,13 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-// Configurações do SMTP a partir do .env (valores padrão otimizados para UOL Host / smtps.uhserver.com)
-const SMTP_HOST = process.env.SMTP_HOST || 'smtps.uhserver.com';
+// Configurações do SMTP exclusivamente a partir do .env (sem credenciais hardcoded)
+const SMTP_HOST = process.env.SMTP_HOST || '';
 const SMTP_PORT = parseInt(process.env.SMTP_PORT || '465', 10);
 const SMTP_SECURE = process.env.SMTP_SECURE === 'true' || SMTP_PORT === 465;
-const SMTP_USER = process.env.SMTP_USER || 'nexus@ctdisystem.com.br';
-const SMTP_PASS = process.env.SMTP_PASS || 'Ctdi@2026!';
-const SMTP_FROM = process.env.SMTP_FROM || `"Nexus CTDI" <${SMTP_USER || 'nexus@ctdisystem.com.br'}>`;
+const SMTP_USER = process.env.SMTP_USER || '';
+const SMTP_PASS = process.env.SMTP_PASS || '';
+const SMTP_FROM = process.env.SMTP_FROM || (SMTP_USER ? `"Nexus CTDI" <${SMTP_USER}>` : '');
 const APP_URL = process.env.APP_URL || 'https://nexus.ctdibrasil.com.br';
 const EMAIL_COMPRAS_FALLBACK = process.env.EMAIL_COMPRAS || '';
 const EMAIL_OVERRIDE_TO = process.env.EMAIL_OVERRIDE_TO || '';
@@ -55,7 +55,7 @@ export async function getActiveSmtpConfig(forceReload = false): Promise<SmtpConf
         user: isLegacySeed ? SMTP_USER : (row.user_account || SMTP_USER),
         pass: isLegacySeed ? SMTP_PASS : (row.pass_account || SMTP_PASS),
         from: isLegacySeed ? SMTP_FROM : (row.from_name || SMTP_FROM),
-        testRecipient: row.test_recipient || EMAIL_OVERRIDE_TO || 'apongeluppi@ctdi.com',
+        testRecipient: row.test_recipient || EMAIL_OVERRIDE_TO || '',
       };
       return cachedConfig;
     }
@@ -71,7 +71,7 @@ export async function getActiveSmtpConfig(forceReload = false): Promise<SmtpConf
     user: SMTP_USER,
     pass: SMTP_PASS,
     from: SMTP_FROM,
-    testRecipient: EMAIL_OVERRIDE_TO || 'apongeluppi@ctdi.com',
+    testRecipient: EMAIL_OVERRIDE_TO || '',
   };
   return cachedConfig;
 }

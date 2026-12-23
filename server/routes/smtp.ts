@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db';
+import { requireAuth, requireRoles } from '../auth';
 import { 
   getActiveSmtpConfig, 
   resetTransporterCache, 
@@ -9,6 +10,7 @@ import {
 } from '../mailer';
 
 const router = Router();
+router.use(requireAuth, requireRoles('master'));
 
 // Garantir cabeçalho Content-Type: application/json em todas as respostas da rota
 router.use((_req, res, next) => {
@@ -41,13 +43,13 @@ router.post('/', async (req: Request, res: Response) => {
   try {
     const {
       enabled = true,
-      host = 'smtps.uhserver.com',
+      host = '',
       port = 465,
       secure = true,
-      user = 'nexus@ctdisystem.com.br',
+      user = '',
       pass = '',
-      from = 'Nexus CTDI <nexus@ctdisystem.com.br>',
-      testRecipient = 'apongeluppi@ctdi.com',
+      from = '',
+      testRecipient = '',
     } = req.body;
 
     // Se o usuário não enviou nova senha, busca a senha atual para manter

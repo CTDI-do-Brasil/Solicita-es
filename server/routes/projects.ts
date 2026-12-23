@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db';
+import { requireAuth, requireRoles } from '../auth';
 
 const router = Router();
+router.use(requireAuth);
 
 export const VALID_PROJECT_COLORS = [
   'sky',
@@ -114,7 +116,7 @@ router.get('/', async (_req: Request, res: Response) => {
 });
 
 // POST /api/projects
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', requireRoles('master'), async (req: Request, res: Response) => {
   try {
     await ensureTableAndSeed();
     const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
@@ -166,7 +168,7 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // PUT /api/projects/:id
-router.put('/:id', async (req: Request, res: Response) => {
+router.put('/:id', requireRoles('master'), async (req: Request, res: Response) => {
   try {
     await ensureTableAndSeed();
     const { id } = req.params;
@@ -256,7 +258,7 @@ router.put('/:id', async (req: Request, res: Response) => {
 });
 
 // DELETE /api/projects/:id
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', requireRoles('master'), async (req: Request, res: Response) => {
   try {
     await ensureTableAndSeed();
     const { id } = req.params;

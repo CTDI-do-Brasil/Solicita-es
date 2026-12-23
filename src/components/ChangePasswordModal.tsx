@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { User } from '../types';
-import { storage } from '../storage';
 import { api } from '../services/api';
 import { getSectorColor } from '../utils';
 import {
@@ -40,6 +39,20 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   const [successMsg, setSuccessMsg] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowCurrent(false);
+      setShowNew(false);
+      setShowConfirm(false);
+      setErrorMsg('');
+      setSuccessMsg('');
+      setIsSaving(false);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const sectorColor = getSectorColor(currentUser.sector);
@@ -49,38 +62,31 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     setErrorMsg('');
     setSuccessMsg('');
 
-    // Validações
-    if (!currentPassword.trim()) {
+    const cleanCurrent = currentPassword.trim();
+    const cleanNew = newPassword.trim();
+    const cleanConfirm = confirmPassword.trim();
+
+    if (!cleanCurrent) {
       setErrorMsg('Por favor, informe a sua senha atual.');
       return;
     }
 
-    // Checar senha atual com base no usuário logado
-    const expectedPassword = currentUser.password || '123456';
-    const isMaster = currentUser.role === 'master';
-    const isValidMaster = isMaster && (currentPassword.trim() === 'dev' || currentPassword.trim() === 'master');
-    
-    if (currentPassword.trim() !== expectedPassword && !isValidMaster) {
-      setErrorMsg('A senha atual informada está incorreta.');
-      return;
-    }
-
-    if (!newPassword.trim()) {
+    if (!cleanNew) {
       setErrorMsg('Por favor, digite a nova senha.');
       return;
     }
 
-    if (newPassword.trim().length < 4) {
+    if (cleanNew.length < 4) {
       setErrorMsg('A nova senha deve possuir no mínimo 4 caracteres.');
       return;
     }
 
-    if (newPassword.trim() === currentPassword.trim()) {
+    if (cleanNew === cleanCurrent) {
       setErrorMsg('A nova senha deve ser diferente da senha atual.');
       return;
     }
 
-    if (newPassword.trim() !== confirmPassword.trim()) {
+    if (cleanNew !== cleanConfirm) {
       setErrorMsg('A confirmação não confere com a nova senha digitada.');
       return;
     }
@@ -88,22 +94,13 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     setIsSaving(true);
 
     try {
-      // 1. Atualizar no armazenamento local / sincronização
-      const updated = storage.updateUserPassword(currentUser.id, newPassword.trim());
-      
-      // 2. Chamar endpoint da API do backend
-      try {
-        await api.updateUserPassword(currentUser.id, newPassword.trim(), currentPassword.trim());
-      } catch (apiErr) {
-        console.warn('Atualização remota da senha falhou ou está offline:', apiErr);
-      }
-
-      if (updated) {
+      const apiResult = await api.updateUserPassword(currentUser.id, cleanNew, cleanCurrent);
+      if (apiResult.success) {
         setSuccessMsg('Senha alterada com sucesso! Utilize sua nova senha nos próximos acessos.');
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
-        
+
         if (onSuccess) {
           onSuccess();
         }
@@ -112,7 +109,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
           onClose();
         }, 1800);
       } else {
-        setErrorMsg('Não foi possível atualizar a senha. Tente novamente.');
+        setErrorMsg(apiResult.error || 'Não foi possível atualizar a senha. Verifique sua senha atual e tente novamente.');
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Erro ao processar a alteração da senha.');

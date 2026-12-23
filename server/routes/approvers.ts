@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db';
+import { requireAuth, requireRoles } from '../auth';
 
 const router = Router();
+router.use(requireAuth);
 
 const VALID_APPROVERS = ['Fernando', 'Eduardo', 'Luiz'] as const;
 type ApproverName = (typeof VALID_APPROVERS)[number];
@@ -62,7 +64,7 @@ router.get('/', async (_req: Request, res: Response) => {
 });
 
 // PUT /api/approver-settings
-router.put('/', async (req: Request, res: Response) => {
+router.put('/', requireRoles('master'), async (req: Request, res: Response) => {
   try {
     await ensureTable();
     const body = req.body || {};

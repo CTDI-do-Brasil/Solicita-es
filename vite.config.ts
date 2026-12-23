@@ -1,11 +1,38 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import crypto from 'crypto';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+
+function createBuildVersionInfo() {
+  const builtAt = new Date().toISOString();
+  const buildId =
+    process.env.APP_BUILD_ID ||
+    `${builtAt.replace(/[-:.TZ]/g, '').slice(0, 14)}-${crypto.randomBytes(4).toString('hex')}`;
+  return {buildId, builtAt};
+}
+
+function versionManifestPlugin(versionInfo: {buildId: string; builtAt: string}): Plugin {
+  return {
+    name: 'nexus-version-manifest',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify(versionInfo, null, 2),
+      });
+    },
+  };
+}
 
 export default defineConfig(() => {
+  const versionInfo = createBuildVersionInfo();
+
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), versionManifestPlugin(versionInfo)],
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(versionInfo.buildId),
+    },
     resolve: {
       preserveSymlinks: true,
       alias: {

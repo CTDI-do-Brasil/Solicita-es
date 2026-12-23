@@ -22,12 +22,12 @@ interface SmtpConfigModalProps {
 
 export const SmtpConfigModal: React.FC<SmtpConfigModalProps> = ({ isOpen, onClose }) => {
   const [enabled, setEnabled] = useState(true);
-  const [host, setHost] = useState('smtps.uhserver.com');
+  const [host, setHost] = useState('');
   const [port, setPort] = useState(465);
-  const [user, setUser] = useState('nexus@ctdisystem.com.br');
+  const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
-  const [from, setFrom] = useState('Nexus CTDI <nexus@ctdisystem.com.br>');
-  const [testRecipient, setTestRecipient] = useState('apongeluppi@ctdi.com');
+  const [from, setFrom] = useState('');
+  const [testRecipient, setTestRecipient] = useState('');
   const [hasStoredPassword, setHasStoredPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -353,7 +353,7 @@ export const SmtpConfigModal: React.FC<SmtpConfigModalProps> = ({ isOpen, onClos
                       type={showPassword ? 'text' : 'password'}
                       value={pass}
                       onChange={(e) => setPass(e.target.value)}
-                      placeholder={hasStoredPassword ? '•••••••• (senha gravada no banco)' : 'Senha da conta (ex: Ctdi@2026!)'}
+                      placeholder={hasStoredPassword ? '•••••••• (senha gravada no banco)' : 'Digite a senha da conta SMTP'}
                       className="w-full px-3.5 py-2.5 pr-10 border border-slate-300 rounded-xl text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden bg-white"
                     />
                     <button

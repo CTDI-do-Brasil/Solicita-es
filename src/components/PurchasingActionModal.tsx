@@ -431,8 +431,9 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
       } else if (uploaded.length > 0) {
         storage.addInvoicesToRequest(request.id, uploaded);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Erro ao anexar arquivo(s):', err);
+      setError(err?.message || 'Erro ao anexar arquivo(s) da nota fiscal.');
     } finally {
       setIsUploading(false);
       if (e.target) e.target.value = '';

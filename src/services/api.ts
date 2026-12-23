@@ -2,11 +2,118 @@ import { User, PurchaseRequest, AppVersionRelease, VersionReviewer, InvoiceAttac
 
 const API_BASE = '/api';
 
+async function apiFetch(
+  path: string,
+  init: RequestInit = {},
+  options: { notifyOn401?: boolean } = {}
+): Promise<Response> {
+  const { notifyOn401 = true } = options;
+  const method = (init.method || 'GET').toUpperCase();
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    credentials: 'include',
+    cache: method === 'GET' ? 'no-store' : init.cache,
+  });
+
+  if (res.status === 401 && notifyOn401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('nexus-auth-expired'));
+  }
+
+  return res;
+}
+
 export const api = {
+  // Autenticação e Sessão
+  async login(
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; user?: User; error?: string; networkError?: boolean }> {
+    try {
+      const res = await apiFetch(
+        '/auth/login',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        },
+        { notifyOn401: false }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: data?.error || 'E-mail ou senha incorretos.',
+        };
+      }
+      return { ok: true, user: data?.user };
+    } catch {
+      return {
+        ok: false,
+        networkError: true,
+        error: 'Não foi possível conectar ao servidor de autenticação.',
+      };
+    }
+  },
+
+  async logout(): Promise<boolean> {
+    try {
+      const res = await apiFetch('/auth/logout', { method: 'POST' }, { notifyOn401: false });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  },
+
+  async getMe(): Promise<{ ok: boolean; user?: User; unauthorized?: boolean; networkError?: boolean }> {
+    try {
+      const res = await apiFetch('/auth/me', {}, { notifyOn401: false });
+      if (res.status === 401) {
+        return { ok: false, unauthorized: true };
+      }
+      if (!res.ok) {
+        return { ok: false };
+      }
+      const data = await res.json().catch(() => null);
+      return data?.user ? { ok: true, user: data.user } : { ok: false, unauthorized: true };
+    } catch {
+      return { ok: false, networkError: true };
+    }
+  },
+
+  async verifyPassword(
+    password: string
+  ): Promise<{ valid: boolean; error?: string; networkError?: boolean }> {
+    try {
+      const res = await apiFetch(
+        '/auth/verify-password',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password }),
+        },
+        { notifyOn401: false }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        return {
+          valid: false,
+          error: data?.error || 'Senha incorreta. Informe a mesma senha usada no seu login.',
+        };
+      }
+      return { valid: Boolean(data?.valid) };
+    } catch {
+      return {
+        valid: false,
+        networkError: true,
+        error: 'Falha de comunicação com o servidor ao validar senha.',
+      };
+    }
+  },
+
   // Verificação de saúde e conexão com PostgreSQL
   async checkHealth(): Promise<{ status: string; database: 'connected' | 'disconnected' }> {
     try {
-      const res = await fetch(`${API_BASE}/health`);
+      const res = await apiFetch('/health', {}, { notifyOn401: false });
       if (!res.ok) return { status: 'error', database: 'disconnected' };
       return await res.json();
     } catch {
@@ -17,7 +124,7 @@ export const api = {
   // Usuários
   async getUsers(): Promise<User[] | null> {
     try {
-      const res = await fetch(`${API_BASE}/users`);
+      const res = await apiFetch('/users');
       if (!res.ok) return null;
       return await res.json();
     } catch {
@@ -27,8 +134,22 @@ export const api = {
 
   async saveUser(user: User): Promise<User | null> {
     try {
-      const res = await fetch(`${API_BASE}/users`, {
+      const res = await apiFetch('/users', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(user),
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
+
+  async updateUser(user: User): Promise<User | null> {
+    try {
+      const res = await apiFetch(`/users/${encodeURIComponent(user.id)}`, {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(user),
       });
@@ -42,34 +163,46 @@ export const api = {
   async deleteUser(userId: string, email?: string): Promise<boolean> {
     try {
       const query = email ? `?email=${encodeURIComponent(email)}` : '';
-      const res = await fetch(`${API_BASE}/users/${encodeURIComponent(userId)}${query}`, { method: 'DELETE' });
+      const res = await apiFetch(`/users/${encodeURIComponent(userId)}${query}`, { method: 'DELETE' });
       return res.ok;
     } catch {
       return false;
     }
   },
 
-  async updateUserPassword(userId: string, newPassword: string, currentPassword?: string): Promise<{ success: boolean; error?: string }> {
+  async updateUserPassword(
+    userId: string,
+    newPassword: string,
+    currentPassword?: string
+  ): Promise<{ success: boolean; error?: string; networkError?: boolean }> {
     try {
-      const res = await fetch(`${API_BASE}/users/${userId}/password`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
+      const res = await apiFetch(
+        `/users/${encodeURIComponent(userId)}/password`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ currentPassword, newPassword }),
+        },
+        { notifyOn401: false }
+      );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         return { success: false, error: data?.error || 'Erro ao atualizar senha no servidor.' };
       }
       return { success: true };
     } catch (err: any) {
-      return { success: false, error: err?.message || 'Falha na comunicação com o servidor.' };
+      return {
+        success: false,
+        networkError: true,
+        error: err?.message || 'Falha na comunicação com o servidor.',
+      };
     }
   },
 
   // Solicitações de Compra
   async getRequests(): Promise<PurchaseRequest[] | null> {
     try {
-      const res = await fetch(`${API_BASE}/requests`);
+      const res = await apiFetch('/requests');
       if (!res.ok) return null;
       return await res.json();
     } catch {
@@ -79,7 +212,7 @@ export const api = {
 
   async createRequest(request: PurchaseRequest): Promise<PurchaseRequest | null> {
     try {
-      const res = await fetch(`${API_BASE}/requests`, {
+      const res = await apiFetch('/requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(request),
@@ -93,7 +226,7 @@ export const api = {
 
   async updateRequest(request: PurchaseRequest): Promise<PurchaseRequest | null> {
     try {
-      const res = await fetch(`${API_BASE}/requests/${request.id}`, {
+      const res = await apiFetch(`/requests/${encodeURIComponent(request.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(request),
@@ -109,7 +242,7 @@ export const api = {
     request: PurchaseRequest
   ): Promise<{ ok: boolean; data?: PurchaseRequest; error?: string; networkError?: boolean }> {
     try {
-      const res = await fetch(`${API_BASE}/requests/${request.id}`, {
+      const res = await apiFetch(`/requests/${encodeURIComponent(request.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(request),
@@ -135,7 +268,7 @@ export const api = {
 
   async deleteRequest(requestId: string): Promise<boolean> {
     try {
-      const res = await fetch(`${API_BASE}/requests/${requestId}`, { method: 'DELETE' });
+      const res = await apiFetch(`/requests/${encodeURIComponent(requestId)}`, { method: 'DELETE' });
       return res.ok;
     } catch {
       return false;
@@ -144,7 +277,7 @@ export const api = {
 
   async clearAllRequests(): Promise<boolean> {
     try {
-      const res = await fetch(`${API_BASE}/requests`, { method: 'DELETE' });
+      const res = await apiFetch('/requests', { method: 'DELETE' });
       return res.ok;
     } catch {
       return false;
@@ -153,43 +286,33 @@ export const api = {
 
   // Upload de Notas Fiscais no MinIO
   async uploadInvoices(requestId: string, files: File[], uploadedBy: string): Promise<InvoiceAttachment[]> {
-    try {
-      const formData = new FormData();
-      formData.append('uploadedBy', uploadedBy);
-      files.forEach(f => formData.append('files', f));
+    const formData = new FormData();
+    formData.append('uploadedBy', uploadedBy);
+    files.forEach(f => formData.append('files', f));
 
-      const res = await fetch(`${API_BASE}/requests/${requestId}/invoices`, {
-        method: 'POST',
-        body: formData,
-      });
+    const res = await apiFetch(`/requests/${encodeURIComponent(requestId)}/invoices`, {
+      method: 'POST',
+      body: formData,
+    });
 
-      if (!res.ok) {
-        throw new Error('Falha ao enviar arquivo(s) para o MinIO');
-      }
-      const data = await res.json();
-      return data.invoices || [];
-    } catch (err) {
-      console.warn('[API] Upload para MinIO via servidor falhou, gerando anexo local de contingência:', err);
-      // Fallback local se o servidor estiver offline
-      return files.map(file => ({
-        id: `inv-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
-        name: file.name,
-        url: URL.createObjectURL(file),
-        size: file.size,
-        contentType: file.type || 'application/octet-stream',
-        uploadedAt: new Date().toISOString(),
-        uploadedBy,
-      }));
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(errData?.error || 'Falha ao enviar arquivo(s) da nota fiscal.');
     }
+    const data = await res.json();
+    return data.invoices || [];
   },
 
   async deleteInvoice(requestId: string, invoiceId: string, key?: string): Promise<boolean> {
     try {
-      const res = await fetch(`${API_BASE}/requests/${requestId}/invoices/${invoiceId}`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key }),
-      });
+      const res = await apiFetch(
+        `/requests/${encodeURIComponent(requestId)}/invoices/${encodeURIComponent(invoiceId)}`,
+        {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key }),
+        }
+      );
       return res.ok;
     } catch {
       return false;
@@ -199,7 +322,7 @@ export const api = {
   // Versões e Revisores
   async getVersions(): Promise<AppVersionRelease[] | null> {
     try {
-      const res = await fetch(`${API_BASE}/versions`);
+      const res = await apiFetch('/versions');
       if (!res.ok) return null;
       return await res.json();
     } catch {
@@ -209,7 +332,7 @@ export const api = {
 
   async saveVersion(version: AppVersionRelease): Promise<AppVersionRelease | null> {
     try {
-      const res = await fetch(`${API_BASE}/versions`, {
+      const res = await apiFetch('/versions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(version),
@@ -223,7 +346,7 @@ export const api = {
 
   async getReviewers(): Promise<VersionReviewer[] | null> {
     try {
-      const res = await fetch(`${API_BASE}/versions/reviewers`);
+      const res = await apiFetch('/versions/reviewers');
       if (!res.ok) return null;
       return await res.json();
     } catch {
@@ -234,7 +357,7 @@ export const api = {
   // Configuração de Ausência Automática dos Aprovadores (DEV)
   async getApproverSettings(): Promise<ApproverAbsenceConfig | null> {
     try {
-      const res = await fetch(`${API_BASE}/approver-settings`);
+      const res = await apiFetch('/approver-settings');
       if (!res.ok) return null;
       return await res.json();
     } catch {
@@ -244,7 +367,7 @@ export const api = {
 
   async saveApproverSettings(settings: ApproverAbsenceConfig): Promise<ApproverAbsenceConfig | null> {
     try {
-      const res = await fetch(`${API_BASE}/approver-settings`, {
+      const res = await apiFetch('/approver-settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
@@ -259,7 +382,7 @@ export const api = {
   // Projetos / Operações Destino (DEV)
   async getProjects(): Promise<ProjectItem[] | null> {
     try {
-      const res = await fetch(`${API_BASE}/projects`);
+      const res = await apiFetch('/projects');
       if (!res.ok) return null;
       return await res.json();
     } catch {
@@ -269,7 +392,7 @@ export const api = {
 
   async createProject(project: Partial<ProjectItem>): Promise<{ ok: boolean; project?: ProjectItem; error?: string }> {
     try {
-      const res = await fetch(`${API_BASE}/projects`, {
+      const res = await apiFetch('/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(project),
@@ -286,7 +409,7 @@ export const api = {
 
   async updateProject(id: string, updates: Partial<ProjectItem>): Promise<{ ok: boolean; project?: ProjectItem; error?: string }> {
     try {
-      const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(id)}`, {
+      const res = await apiFetch(`/projects/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
@@ -303,7 +426,7 @@ export const api = {
 
   async deleteProject(id: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      const res = await fetch(`${API_BASE}/projects/${encodeURIComponent(id)}`, {
+      const res = await apiFetch(`/projects/${encodeURIComponent(id)}`, {
         method: 'DELETE',
       });
       const data = await res.json().catch(() => null);
@@ -314,5 +437,5 @@ export const api = {
     } catch {
       return { ok: false };
     }
-  }
+  },
 };

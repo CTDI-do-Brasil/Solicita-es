@@ -1090,11 +1090,18 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
 
                               {/* Reset Password */}
                               <button
-                                onClick={() => {
-                                  const newPass = prompt(`Redefinir senha de ${u.name}:`, '123456');
+                                onClick={async () => {
+                                  const newPass = prompt(`Redefinir senha de ${u.name} (mínimo 4 caracteres):`, '123456');
                                   if (newPass && newPass.trim()) {
-                                    storage.updateUserPassword(u.id, newPass.trim());
-                                    alert(`Senha do colaborador ${u.name} redefinida com sucesso para: "${newPass.trim()}"`);
+                                    const clean = newPass.trim();
+                                    if (clean.length < 4) {
+                                      alert('A nova senha deve possuir no mínimo 4 caracteres.');
+                                      return;
+                                    }
+                                    const ok = storage.updateUserPassword(u.id, clean);
+                                    if (ok) {
+                                      alert(`Senha do usuário ${u.name} redefinida com sucesso para: "${clean}"`);
+                                    }
                                   }
                                 }}
                                 className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"

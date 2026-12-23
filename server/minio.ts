@@ -9,12 +9,12 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Configurações do MinIO S3
+// Configurações do MinIO S3 (via variáveis de ambiente, sem credenciais hardcoded)
 const endpoint = process.env.MINIO_ENDPOINT || process.env.S3_ENDPOINT || 'http://localhost:9000';
 const port = process.env.MINIO_PORT ? parseInt(process.env.MINIO_PORT, 10) : undefined;
 const useSSL = process.env.MINIO_USE_SSL === 'true';
-const accessKeyId = process.env.MINIO_ACCESS_KEY || process.env.S3_ACCESS_KEY || 'minioadmin';
-const secretAccessKey = process.env.MINIO_SECRET_KEY || process.env.S3_SECRET_KEY || 'minioadmin';
+const accessKeyId = process.env.MINIO_ACCESS_KEY || process.env.S3_ACCESS_KEY || '';
+const secretAccessKey = process.env.MINIO_SECRET_KEY || process.env.S3_SECRET_KEY || '';
 const bucketName = process.env.MINIO_BUCKET || process.env.S3_BUCKET || 'notas-fiscais';
 
 function buildMinioEndpoint(): string {
@@ -50,13 +50,71 @@ if (!fs.existsSync(localUploadsDir)) {
   fs.mkdirSync(localUploadsDir, { recursive: true });
 }
 
+const EXTENSION_CONTENT_TYPES: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.xml': 'application/xml',
+  '.csv': 'text/csv',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
+
+function inferContentTypeFromName(filename: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  return EXTENSION_CONTENT_TYPES[ext] || 'application/octet-stream';
+}
+
+function resolveSafeLocalPath(key: string): string {
+  if (!key.startsWith('local:')) {
+    throw new Error('Chave de arquivo local inválida.');
+  }
+  const rawName = key.slice('local:'.length);
+  if (
+    !rawName ||
+    rawName.includes('\0') ||
+    rawName.includes('/') ||
+    rawName.includes('\\') ||
+    rawName.includes('..') ||
+    path.basename(rawName) !== rawName
+  ) {
+    throw new Error('Nome de arquivo inválido.');
+  }
+  const resolved = path.resolve(localUploadsDir, rawName);
+  const expectedPrefix = localUploadsDir.endsWith(path.sep)
+    ? localUploadsDir
+    : localUploadsDir + path.sep;
+  if (!resolved.startsWith(expectedPrefix)) {
+    throw new Error('Caminho de arquivo fora do diretório permitido.');
+  }
+  return resolved;
+}
+
+function validateS3Key(key: string): string {
+  if (
+    !key ||
+    typeof key !== 'string' ||
+    key.includes('\0') ||
+    key.includes('..') ||
+    key.includes('\\') ||
+    !key.startsWith('invoices/')
+  ) {
+    throw new Error('Chave de objeto S3/MinIO inválida.');
+  }
+  return key;
+}
+
 let bucketEnsured = false;
 async function ensureBucket() {
   if (bucketEnsured) return;
   try {
     await s3Client.send(new HeadBucketCommand({ Bucket: bucketName }));
     bucketEnsured = true;
-  } catch (err: any) {
+  } catch {
     try {
       await s3Client.send(new CreateBucketCommand({ Bucket: bucketName }));
       bucketEnsured = true;
@@ -73,8 +131,12 @@ export async function uploadToMinio(
   contentType: string,
   requestId: string
 ): Promise<{ key: string; url: string; size: number }> {
-  const sanitizedName = originalFilename.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const key = `invoices/${requestId}/${Date.now()}_${sanitizedName}`;
+  const safeRequestId = String(requestId || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const sanitizedName = path.basename(originalFilename).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const safeContentType = inferContentTypeFromName(sanitizedName) !== 'application/octet-stream'
+    ? inferContentTypeFromName(sanitizedName)
+    : (contentType || 'application/octet-stream');
+  const key = `invoices/${safeRequestId}/${Date.now()}_${sanitizedName}`;
 
   try {
     await ensureBucket();
@@ -82,7 +144,7 @@ export async function uploadToMinio(
       Bucket: bucketName,
       Key: key,
       Body: fileBuffer,
-      ContentType: contentType || 'application/octet-stream',
+      ContentType: safeContentType,
     }));
     console.log(`[MinIO] Arquivo enviado com sucesso ao MinIO: ${key} (${fileBuffer.length} bytes)`);
     return {
@@ -93,7 +155,7 @@ export async function uploadToMinio(
   } catch (err: any) {
     console.warn(`[MinIO] MinIO inacessível no momento (${err.message}). Armazenando em contingência local.`);
     const localFilename = `${Date.now()}_${sanitizedName}`;
-    const localFilePath = path.join(localUploadsDir, localFilename);
+    const localFilePath = resolveSafeLocalPath(`local:${localFilename}`);
     fs.writeFileSync(localFilePath, fileBuffer);
     return {
       key: `local:${localFilename}`,
@@ -104,49 +166,60 @@ export async function uploadToMinio(
 }
 
 export async function getFromMinio(key: string): Promise<{ stream?: any; buffer?: Buffer; contentType?: string }> {
+  if (typeof key !== 'string' || !key) {
+    throw new Error('Chave do arquivo inválida.');
+  }
+
   if (key.startsWith('local:')) {
-    const localFilename = key.replace('local:', '');
-    const localFilePath = path.join(localUploadsDir, localFilename);
+    const localFilePath = resolveSafeLocalPath(key);
     if (fs.existsSync(localFilePath)) {
       const buffer = fs.readFileSync(localFilePath);
-      return { buffer };
+      return {
+        buffer,
+        contentType: inferContentTypeFromName(localFilePath),
+      };
     }
     throw new Error('Arquivo de contingência local não encontrado.');
   }
 
+  const safeKey = validateS3Key(key);
   try {
     const res = await s3Client.send(new GetObjectCommand({
       Bucket: bucketName,
-      Key: key,
+      Key: safeKey,
     }));
     return {
       stream: res.Body,
       contentType: res.ContentType,
     };
   } catch (err: any) {
-    console.error(`[MinIO] Erro ao recuperar arquivo ${key}:`, err.message);
+    console.error(`[MinIO] Erro ao recuperar arquivo ${safeKey}:`, err.message);
     throw err;
   }
 }
 
 export async function deleteFromMinio(key: string): Promise<boolean> {
+  if (typeof key !== 'string' || !key) {
+    return false;
+  }
+
   if (key.startsWith('local:')) {
-    const localFilename = key.replace('local:', '');
-    const localFilePath = path.join(localUploadsDir, localFilename);
+    const localFilePath = resolveSafeLocalPath(key);
     if (fs.existsSync(localFilePath)) {
       fs.unlinkSync(localFilePath);
     }
     return true;
   }
 
+  const safeKey = validateS3Key(key);
   try {
     await s3Client.send(new DeleteObjectCommand({
       Bucket: bucketName,
-      Key: key,
+      Key: safeKey,
     }));
     return true;
   } catch (err: any) {
-    console.warn(`[MinIO] Erro ao excluir do MinIO ${key}:`, err.message);
+    console.error(`[MinIO] Erro ao remover arquivo ${safeKey}:`, err.message);
     return false;
   }
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User } from '../types';
-import { storage } from '../storage';
+import { api } from '../services/api';
+import { isLocalEnvironment } from '../utils';
 import {
   ShieldAlert,
   Lock,
@@ -71,22 +72,17 @@ export const DevPasswordConfirmModal: React.FC<DevPasswordConfirmModalProps> = (
       return;
     }
 
-    const allUsers = storage.getUsers();
-    const latestUser = allUsers.find(
-      u =>
-        u &&
-        (u.id === currentUser.id ||
-          (u.email && currentUser.email && u.email.toLowerCase() === currentUser.email.toLowerCase()))
-    );
-    const expectedPassword = (latestUser?.password || currentUser.password || '123456').trim();
-
-    if (typed !== expectedPassword) {
-      setErrorMsg('Senha incorreta. Informe a mesma senha usada no seu login.');
-      return;
-    }
-
     setIsProcessing(true);
     try {
+      const check = await api.verifyPassword(typed);
+      if (!check.valid) {
+        if (!(check.networkError && isLocalEnvironment() && typed === '123456')) {
+          setErrorMsg(check.error || 'Senha incorreta. Informe a mesma senha usada no seu login.');
+          setIsProcessing(false);
+          return;
+        }
+      }
+
       await request.onConfirm();
       onClose();
     } catch (err: any) {

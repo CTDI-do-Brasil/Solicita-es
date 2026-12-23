@@ -539,11 +539,11 @@ export const storage = {
           needsSave = true;
         }
 
-        // Ensure all users have a default password and robust allowedProjects
+        // Ensure all users have robust allowedProjects and never expose stored plaintext passwords in localStorage
         users.forEach(u => {
           if (!u) return;
-          if (!u.password) {
-            u.password = '123456';
+          if ('password' in u && u.password !== undefined) {
+            delete u.password;
             needsSave = true;
           }
           const normalized = normalizeAllowedProjects(u.allowedProjects, u.role);
@@ -562,21 +562,28 @@ export const storage = {
       console.error('Failed to load users from localStorage', e);
     }
     const sourceUsers = isLocalEnvironment() && !wasCleared ? DEMO_USERS : INITIAL_USERS;
-    const defaultUsers = sourceUsers.map(u => ({ 
-      ...u, 
-      password: u.password || '123456',
-      allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role)
-    }));
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(defaultUsers));
+    const defaultUsers = sourceUsers.map(u => {
+      const { password: _omitted, ...safeUser } = u;
+      return {
+        ...safeUser,
+        allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role),
+      };
+    });
+    try {
+      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(defaultUsers));
+    } catch {}
     return defaultUsers;
   },
 
   saveUsers(users: User[]) {
     try {
-      const normalizedUsers = (users || []).filter(Boolean).map(u => ({
-        ...u,
-        allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role),
-      }));
+      const normalizedUsers = (users || []).filter(Boolean).map(u => {
+        const { password: _omitted, ...safeUser } = u;
+        return {
+          ...safeUser,
+          allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role),
+        };
+      });
       localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(normalizedUsers));
       window.dispatchEvent(new Event('storage-users-updated'));
     } catch (e) {
@@ -588,19 +595,23 @@ export const storage = {
     try {
       const stored = localStorage.getItem(CURRENT_USER_KEY);
       if (stored) {
-        return JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        if (parsed && 'password' in parsed) {
+          delete parsed.password;
+        }
+        return parsed;
       }
     } catch (e) {
       console.error('Failed to load current user', e);
     }
-    // Default to Lucas Barreto (TI Manager) for preview or null for login
     return null;
   },
 
   setCurrentUser(user: User | null) {
     try {
       if (user) {
-        localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+        const { password: _omitted, ...safeUser } = user;
+        localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(safeUser));
       } else {
         localStorage.removeItem(CURRENT_USER_KEY);
       }
@@ -1549,26 +1560,14 @@ export const storage = {
   },
 
   updateUserPassword(userId: string, newPassword: string): boolean {
+    const cleanPass = newPassword.trim();
+    if (cleanPass.length < 4) return false;
+
     const allUsers = this.getUsers();
     const index = allUsers.findIndex(u => u.id === userId);
     if (index === -1) return false;
 
-    allUsers[index] = {
-      ...allUsers[index],
-      password: newPassword,
-    };
-
-    this.saveUsers(allUsers);
-
-    // If current logged-in user is this user, keep current user in sync
-    const current = this.getCurrentUser();
-    if (current && current.id === userId) {
-      this.setCurrentUser({ ...current, password: newPassword });
-    }
-
-    api.updateUserPassword(userId, newPassword).catch(() => {
-      api.saveUser(allUsers[index]).catch(() => {});
-    });
+    api.updateUserPassword(userId, cleanPass).catch(() => {});
     return true;
   },
 
@@ -1638,7 +1637,7 @@ export const storage = {
       this.setCurrentUser({ ...current, ...allUsers[index] });
     }
 
-    api.saveUser(allUsers[index]).catch(() => {});
+    api.updateUser(allUsers[index]).catch(() => {});
     return true;
   },
 
@@ -2599,15 +2598,31 @@ export const storage = {
             localStorage.setItem(USERS_CLEARED_KEY, '1');
           } catch {}
         }
-        const normalizedRemote = filteredRemoteUsers.map(u => ({
-          ...u,
-          allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role),
-        }));
+        const normalizedRemote = filteredRemoteUsers.map(u => {
+          const { password: _omitted, ...safeUser } = u;
+          return {
+            ...safeUser,
+            allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role),
+          };
+        });
         const currentUsersRaw = localStorage.getItem(USERS_STORAGE_KEY);
         const nextUsersRaw = JSON.stringify(normalizedRemote);
         if (currentUsersRaw !== nextUsersRaw) {
           this.saveUsers(normalizedRemote);
           hasChanges = true;
+        }
+
+        // Mantém a sessão local sincronizada com alterações de papel/setor/projetos vindas do banco
+        const currentLogged = this.getCurrentUser();
+        if (currentLogged) {
+          const updatedSelf = normalizedRemote.find(u => u.id === currentLogged.id);
+          if (!updatedSelf) {
+            this.setCurrentUser(null);
+            hasChanges = true;
+          } else if (JSON.stringify(updatedSelf) !== JSON.stringify(currentLogged)) {
+            this.setCurrentUser(updatedSelf);
+            hasChanges = true;
+          }
         }
       }
       if (remoteVersions && Array.isArray(remoteVersions) && remoteVersions.length > 0) {

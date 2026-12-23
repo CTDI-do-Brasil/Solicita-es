@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User, UserRole, SectorType, ALL_SECTORS, ProjectType, ApproverName, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
+import { api } from '../services/api';
 import { getSectorColor, getProjectColor } from '../utils';
 import { 
   X, 
@@ -264,7 +265,16 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
     }
   };
 
+  const canManageTargetUser = (target: User) => {
+    if (isMaster) return true;
+    return target.role === 'colaborador' && target.sector === activeSector;
+  };
+
   const handleOpenResetPassword = (user: User) => {
+    if (!canManageTargetUser(user)) {
+      setErrorMsg('Você só tem permissão para redefinir a senha de colaboradores do seu setor.');
+      return;
+    }
     setResetUser(user);
     setNewPassword('');
     setConfirmPassword('');
@@ -286,26 +296,36 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
     setShowNewPassword(true);
   };
 
-  const handleSavePassword = (e: React.FormEvent) => {
+  const handleSavePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setResetModalError('');
 
-    if (!newPassword || newPassword.length < 4) {
+    const cleanNew = newPassword.trim();
+    const cleanConfirm = confirmPassword.trim();
+
+    if (!cleanNew || cleanNew.length < 4) {
       setResetModalError('A nova senha deve ter no mínimo 4 caracteres.');
       return;
     }
 
-    if (newPassword !== confirmPassword) {
+    if (cleanNew !== cleanConfirm) {
       setResetModalError('A confirmação da senha não confere com a nova senha digitada.');
       return;
     }
 
     if (!resetUser) return;
+    if (!canManageTargetUser(resetUser)) {
+      setResetModalError('Você não tem permissão para redefinir a senha deste usuário.');
+      return;
+    }
 
     try {
-      storage.updateUserPassword(resetUser.id, newPassword);
-      setAllUsers(prev => prev.map(u => u.id === resetUser.id ? { ...u, password: newPassword } : u));
-      setLastResetInfo({ name: resetUser.name, password: newPassword });
+      const res = await api.updateUserPassword(resetUser.id, cleanNew);
+      if (!res.success) {
+        setResetModalError(res.error || 'Erro ao redefinir a senha do colaborador no servidor.');
+        return;
+      }
+      setLastResetInfo({ name: resetUser.name, password: cleanNew });
       setSuccessMsg(`Senha do colaborador "${resetUser.name}" redefinida com sucesso!`);
       setErrorMsg('');
       setResetUser(null);
@@ -902,15 +922,17 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                           </button>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => handleOpenResetPassword(u)}
-                          className="px-2 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 border border-indigo-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                          title={`Redefinir senha de acesso de ${u.name || 'usuário'}`}
-                        >
-                          <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
-                          <span>Redefinir Senha</span>
-                        </button>
+                        {canManageTargetUser(u) && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenResetPassword(u)}
+                            className="px-2 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 active:bg-indigo-200 border border-indigo-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
+                            title={`Redefinir senha de acesso de ${u.name || 'usuário'}`}
+                          >
+                            <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                            <span>Redefinir Senha</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

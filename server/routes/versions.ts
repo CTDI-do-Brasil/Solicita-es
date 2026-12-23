@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db';
+import { requireAuth, requireRoles } from '../auth';
 
 const router = Router();
+router.use(requireAuth);
 
 function mapRowToVersion(row: any) {
   return {
@@ -34,7 +36,7 @@ router.get('/', async (_req: Request, res: Response) => {
 });
 
 // POST /api/versions
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', requireRoles('master', 'aprovador', 'gestor', 'compras'), async (req: Request, res: Response) => {
   try {
     const data = req.body;
     const id = data.id || `ver-${Date.now()}`;

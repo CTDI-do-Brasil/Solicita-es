@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { pool, testConnection } from './db';
+import { hashPassword, isPasswordHashed } from './auth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -39,7 +40,7 @@ export async function runAutoMigrations() {
         user_account VARCHAR(255) NOT NULL DEFAULT 'nexus@ctdisystem.com.br',
         pass_account VARCHAR(255) NOT NULL DEFAULT '',
         from_name VARCHAR(255) NOT NULL DEFAULT 'Nexus CTDI <nexus@ctdisystem.com.br>',
-        test_recipient VARCHAR(255) NOT NULL DEFAULT 'apongeluppi@ctdi.com',
+        test_recipient VARCHAR(255) NOT NULL DEFAULT '',
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS enabled BOOLEAN NOT NULL DEFAULT true;
@@ -49,7 +50,7 @@ export async function runAutoMigrations() {
       ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS user_account VARCHAR(255) NOT NULL DEFAULT 'nexus@ctdisystem.com.br';
       ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS pass_account VARCHAR(255) NOT NULL DEFAULT '';
       ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS from_name VARCHAR(255) NOT NULL DEFAULT 'Nexus CTDI <nexus@ctdisystem.com.br>';
-      ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS test_recipient VARCHAR(255) NOT NULL DEFAULT 'apongeluppi@ctdi.com';
+      ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS test_recipient VARCHAR(255) NOT NULL DEFAULT '';
       ALTER TABLE smtp_settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
       -- Desacopla constraint estrita de chave estrangeira para permitir que requisições salvem mesmo se o usuário ainda não tiver sido sincronizado
@@ -139,7 +140,7 @@ export async function runAutoMigrations() {
       console.log('[PostgreSQL] Usuários limpos com sucesso!');
     }
 
-    // Garantir existência e integridade do Usuário Master
+    // Garantir existência e integridade do Usuário Master (com senha hasheada em scrypt)
     const masterUser = {
       id: 'user-master-dev',
       name: 'Desenvolvedor Master',
@@ -149,39 +150,65 @@ export async function runAutoMigrations() {
       position: 'Desenvolvedor & Administrador Geral do Sistema'
     };
 
+    const initialMasterPasswordHash = hashPassword(process.env.MASTER_INITIAL_PASSWORD || '123456');
+
     await pool.query(
       `INSERT INTO users (id, name, email, role, sector, position, password)
-       VALUES ($1, $2, $3, $4, $5, $6, '123456')
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (id) DO UPDATE SET
          name = EXCLUDED.name,
          role = EXCLUDED.role,
          sector = EXCLUDED.sector,
          position = EXCLUDED.position`,
-      [masterUser.id, masterUser.name, masterUser.email, masterUser.role, masterUser.sector, masterUser.position]
+      [
+        masterUser.id,
+        masterUser.name,
+        masterUser.email,
+        masterUser.role,
+        masterUser.sector,
+        masterUser.position,
+        initialMasterPasswordHash,
+      ]
     );
 
-    // Sincronizar registro com as variáveis de ambiente ou padrões da UOL Host (limpa seeds antigos do Poste.io/CapRover)
-    const envHost = process.env.SMTP_HOST || 'smtps.uhserver.com';
+    // Migração transparente: converte quaisquer senhas legadas em texto puro para hash scrypt
+    const plainUsersRes = await pool.query('SELECT id, password FROM users');
+    let hashedCount = 0;
+    for (const row of plainUsersRes.rows) {
+      if (!isPasswordHashed(row.password)) {
+        const plain = typeof row.password === 'string' && row.password.length > 0 ? row.password : '123456';
+        await pool.query('UPDATE users SET password = $1 WHERE id = $2', [hashPassword(plain), row.id]);
+        hashedCount++;
+      }
+    }
+    if (hashedCount > 0) {
+      console.log(`[PostgreSQL] ${hashedCount} senha(s) legada(s) migrada(s) para hash seguro (scrypt).`);
+    }
+
+    // Sincronizar configuração SMTP exclusivamente a partir das variáveis de ambiente (sem credenciais hardcoded)
+    const envHost = process.env.SMTP_HOST || '';
     const envPort = parseInt(process.env.SMTP_PORT || '465', 10);
     const envSecure = process.env.SMTP_SECURE === 'true' || envPort === 465;
-    const envUser = process.env.SMTP_USER || 'nexus@ctdisystem.com.br';
-    const envPass = process.env.SMTP_PASS || 'Ctdi@2026!';
-    const envFrom = process.env.SMTP_FROM || 'Nexus CTDI <nexus@ctdisystem.com.br>';
-    const envTest = process.env.EMAIL_OVERRIDE_TO || 'apongeluppi@ctdi.com';
+    const envUser = process.env.SMTP_USER || '';
+    const envPass = process.env.SMTP_PASS || '';
+    const envFrom = process.env.SMTP_FROM || (envUser ? `Nexus CTDI <${envUser}>` : '');
+    const envTest = process.env.EMAIL_OVERRIDE_TO || '';
 
-    await pool.query(
-      `INSERT INTO smtp_settings (id, enabled, host, port, secure, user_account, pass_account, from_name, test_recipient, updated_at)
-       VALUES ('default', true, $1, $2, $3, $4, $5, $6, $7, NOW())
-       ON CONFLICT (id) DO UPDATE SET
-         host = CASE WHEN smtp_settings.host = 'mail.ctdibrasil.com.br' OR smtp_settings.host = 'srv-captain--mail' OR smtp_settings.host = 'srv-captain--mailserver' THEN EXCLUDED.host ELSE smtp_settings.host END,
-         port = CASE WHEN smtp_settings.host = 'mail.ctdibrasil.com.br' OR smtp_settings.host = 'srv-captain--mail' OR smtp_settings.port = 25 THEN EXCLUDED.port ELSE smtp_settings.port END,
-         secure = CASE WHEN smtp_settings.host = 'mail.ctdibrasil.com.br' OR smtp_settings.host = 'srv-captain--mail' THEN EXCLUDED.secure ELSE smtp_settings.secure END,
-         user_account = CASE WHEN smtp_settings.user_account = 'nexus@ctdibrasil.com.br' THEN EXCLUDED.user_account ELSE smtp_settings.user_account END,
-         pass_account = CASE WHEN (smtp_settings.pass_account = '' OR smtp_settings.user_account = 'nexus@ctdibrasil.com.br') AND EXCLUDED.pass_account <> '' THEN EXCLUDED.pass_account ELSE smtp_settings.pass_account END,
-         from_name = CASE WHEN smtp_settings.from_name LIKE '%@ctdibrasil.com.br%' THEN EXCLUDED.from_name ELSE smtp_settings.from_name END,
-         updated_at = NOW()`,
-      [envHost, envPort, envSecure, envUser, envPass, envFrom, envTest]
-    );
+    if (envHost && envUser) {
+      await pool.query(
+        `INSERT INTO smtp_settings (id, enabled, host, port, secure, user_account, pass_account, from_name, test_recipient, updated_at)
+         VALUES ('default', true, $1, $2, $3, $4, $5, $6, $7, NOW())
+         ON CONFLICT (id) DO UPDATE SET
+           host = CASE WHEN smtp_settings.host = '' OR smtp_settings.host = 'mail.ctdibrasil.com.br' OR smtp_settings.host = 'srv-captain--mail' OR smtp_settings.host = 'srv-captain--mailserver' THEN EXCLUDED.host ELSE smtp_settings.host END,
+           port = CASE WHEN smtp_settings.host = '' OR smtp_settings.host = 'mail.ctdibrasil.com.br' OR smtp_settings.host = 'srv-captain--mail' OR smtp_settings.port = 25 THEN EXCLUDED.port ELSE smtp_settings.port END,
+           secure = CASE WHEN smtp_settings.host = '' OR smtp_settings.host = 'mail.ctdibrasil.com.br' OR smtp_settings.host = 'srv-captain--mail' THEN EXCLUDED.secure ELSE smtp_settings.secure END,
+           user_account = CASE WHEN smtp_settings.user_account = '' OR smtp_settings.user_account = 'nexus@ctdibrasil.com.br' THEN EXCLUDED.user_account ELSE smtp_settings.user_account END,
+           pass_account = CASE WHEN (smtp_settings.pass_account = '' OR smtp_settings.user_account = 'nexus@ctdibrasil.com.br') AND EXCLUDED.pass_account <> '' THEN EXCLUDED.pass_account ELSE smtp_settings.pass_account END,
+           from_name = CASE WHEN smtp_settings.from_name = '' OR smtp_settings.from_name LIKE '%@ctdibrasil.com.br%' THEN EXCLUDED.from_name ELSE smtp_settings.from_name END,
+           updated_at = NOW()`,
+        [envHost, envPort, envSecure, envUser, envPass, envFrom, envTest]
+      );
+    }
 
     console.log(`[PostgreSQL] Migração e estrutura inicial do banco ${dbName} validadas com sucesso!`);
   } catch (error: any) {

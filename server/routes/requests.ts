@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db';
+import { requireAuth, requireRoles } from '../auth';
 
 const router = Router();
+router.use(requireAuth);
 
 function parseJsonSafe(val: any, fallback: any = null) {
   if (val === null || val === undefined) return fallback;
@@ -137,7 +139,7 @@ router.post('/', async (req: Request, res: Response) => {
               data.requesterId,
               data.requesterName,
               data.requesterEmail || `${data.requesterId}@ctdibrasil.com.br`,
-              data.role || 'colaborador',
+              'colaborador',
               data.sector || 'TI',
               data.position || 'Colaborador Solicitante'
             ]
@@ -312,31 +314,31 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/requests/all ou DELETE /api/requests (Limpar todas as solicitações)
-router.delete('/all', async (_req: Request, res: Response) => {
+// DELETE /api/requests/all ou DELETE /api/requests (Limpar todas as solicitações - somente Master)
+router.delete('/all', requireRoles('master'), async (_req: Request, res: Response) => {
   try {
     await pool.query('DELETE FROM system_logs');
     await pool.query('DELETE FROM purchase_requests');
     res.json({ success: true, message: 'Todas as solicitações foram excluídas com sucesso' });
   } catch (error: any) {
     console.error('Erro ao excluir todas as solicitações:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Erro interno ao excluir solicitações.' });
   }
 });
 
-router.delete('/', async (_req: Request, res: Response) => {
+router.delete('/', requireRoles('master'), async (_req: Request, res: Response) => {
   try {
     await pool.query('DELETE FROM system_logs');
     await pool.query('DELETE FROM purchase_requests');
     res.json({ success: true, message: 'Todas as solicitações foram excluídas com sucesso' });
   } catch (error: any) {
     console.error('Erro ao excluir todas as solicitações:', error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Erro interno ao excluir solicitações.' });
   }
 });
 
-// DELETE /api/requests/:id
-router.delete('/:id', async (req: Request, res: Response) => {
+// DELETE /api/requests/:id (somente Master)
+router.delete('/:id', requireRoles('master'), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     await pool.query('DELETE FROM purchase_requests WHERE id = $1', [id]);
