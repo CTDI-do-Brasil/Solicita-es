@@ -80,6 +80,15 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     setRequest(propRequest);
   }, [propRequest]);
 
+  useEffect(() => {
+    setSelectionFeedback('');
+    setManagerNotes('');
+    setShowRejectForm(false);
+    setActionError('');
+    setApproverNotes('');
+    setShowReceiptModal(false);
+  }, [propRequest.id]);
+
   const statusInfo = getPurchaseStatusInfo(request.purchaseStatus);
   const approvalInfo = getManagerApprovalInfo(request.managerApprovalStatus);
   const sectorColor = getSectorColor(request.sector);
@@ -122,16 +131,13 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 
   const showOnlySelectedQuote = isApproved || isQuoteLockedByFirstApprover;
 
-  // Permissão para selecionar cotação vencedora: apenas antes da aprovação do 1º aprovador e conclusão
-  const canSelectQuote = 
-    !showOnlySelectedQuote && (
-      currentUser.role === 'master' || 
-      currentUser.role === 'compras' || 
-      currentUser.role === 'aprovador' || 
-      Boolean(currentUser.isApprover) ||
-      currentUser.role === 'gestor' || 
-      Boolean(detectedApprover)
-    );
+  // Permissão para selecionar cotação vencedora: Compras, Master ou o aprovador atualmente na vez (antes do 1º aprovador decidir)
+  const canSelectQuote =
+    !showOnlySelectedQuote &&
+    (currentUser.role === 'master' ||
+      currentUser.role === 'compras' ||
+      (currentUser.role === 'gestor' && currentUser.sector === 'Compras') ||
+      Boolean(canApproverAct));
 
   const handleSelectQuote = (quoteId: string, itemId?: string) => {
     setActionError('');
@@ -173,8 +179,15 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     }
   };
 
+  const resolveActiveApproverName = (): ApproverName => {
+    if (currentStep === 'Fernando' || currentStep === 'Eduardo' || currentStep === 'Luiz') {
+      return currentStep;
+    }
+    return detectedApprover || 'Fernando';
+  };
+
   const handleApproverApprove = () => {
-    const approverToUse = (detectedApprover || currentStep as ApproverName || 'Fernando');
+    const approverToUse = resolveActiveApproverName();
     const success = storage.approveByApprover(request.id, approverToUse, currentUser, approverNotes);
     if (success) {
       onStatusChanged();
@@ -188,7 +201,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
       setActionError('Para reprovar, é obrigatório preencher a justificativa.');
       return;
     }
-    const approverToUse = (detectedApprover || currentStep as ApproverName || 'Fernando');
+    const approverToUse = resolveActiveApproverName();
     const success = storage.rejectByApprover(request.id, approverToUse, currentUser, approverNotes.trim());
     if (success) {
       onStatusChanged();

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { PurchaseRequest, SectorType } from '../types';
-import { formatCurrency, getSectorColor, isPurchaseCompletedForBilling } from '../utils';
+import { formatCurrency, getSectorColor, isPurchaseCompletedForBilling, parseLocalDateSafe } from '../utils';
 import { 
   BarChart3, 
   TrendingUp, 
@@ -47,8 +47,8 @@ export const MonthlySpendChart: React.FC<MonthlySpendChartProps> = ({
 
     const map: Record<string, { key: string; label: string; total: number; count: number }> = {};
 
-    // Populate recent 6 months minimum
-    const now = new Date(2026, 8, 15); // Sept 2026 context
+    // Popula dinamicamente os últimos 5 meses a partir da data real atual
+    const now = new Date();
     for (let i = 4; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const yyyy = d.getFullYear();
@@ -59,10 +59,10 @@ export const MonthlySpendChart: React.FC<MonthlySpendChartProps> = ({
     }
 
     filteredRequests.forEach(r => {
-      // Use purchaseDate or createdAt
+      // Usa parseLocalDateSafe para evitar shift de fuso (dia 1º caindo no mês anterior)
       const dateStr = r.purchaseDate || r.createdAt;
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return;
+      const d = parseLocalDateSafe(dateStr);
+      if (!d) return;
       const yyyy = d.getFullYear();
       const mm = String(d.getMonth() + 1).padStart(2, '0');
       const key = `${yyyy}-${mm}`;
@@ -160,7 +160,7 @@ export const MonthlySpendChart: React.FC<MonthlySpendChartProps> = ({
             {completedPurchases}
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Itens com pedido emitido ou entregue
+            Itens com compra realizada ou entregue
           </p>
         </div>
 
@@ -220,19 +220,19 @@ export const MonthlySpendChart: React.FC<MonthlySpendChartProps> = ({
             </p>
           </div>
           <span className="text-xs bg-slate-100 text-slate-700 font-semibold px-2.5 py-1 rounded-full">
-            Ano Corrente: 2026
+            Ano Corrente: {new Date().getFullYear()}
           </span>
         </div>
 
-        {/* SVG Bar Chart with Values */}
-        <div className="pt-6 pb-2">
-          <div className="grid grid-cols-5 gap-2 sm:gap-6 items-end h-56 max-w-2xl mx-auto px-2">
+        {/* SVG Bar Chart with Values (suporta qualquer quantidade de meses sem quebra de linha) */}
+        <div className="pt-6 pb-2 overflow-x-auto">
+          <div className="flex items-end justify-around gap-3 sm:gap-6 h-56 min-w-full max-w-4xl mx-auto px-2">
             {monthlyData.map((item) => {
               const heightPercent = maxTotal > 0 ? Math.max((item.total / maxTotal) * 100, 6) : 6;
               const hasSpend = item.total > 0;
 
               return (
-                <div key={item.key} className="flex flex-col items-center h-full justify-end group">
+                <div key={item.key} className="flex flex-col items-center h-full justify-end group min-w-[64px] flex-1">
                   {/* Amount label above bar */}
                   <span className={`text-[10px] sm:text-xs font-bold mb-2 transition-all ${
                     hasSpend ? 'text-indigo-900 font-bold' : 'text-slate-400'

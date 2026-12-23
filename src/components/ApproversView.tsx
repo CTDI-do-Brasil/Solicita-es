@@ -244,10 +244,17 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     });
   }, [approverPipelineRequests, analyticsPeriod, selectedYear, selectedMonth, startDate, endDate]);
 
-  // Chart Data 1: Value by Requesting Sector in the selected period
+  // Chart Data 1: Value by Requesting Sector in the selected period (exclui reprovados e cancelados)
   const sectorSpendData = useMemo(() => {
     const map: Record<string, { sector: string; total: number; count: number }> = {};
     filteredAnalyticsRequests.forEach(r => {
+      if (
+        r.purchaseStatus === 'cancelado' ||
+        r.purchaseStatus === 'reprovado_aprovadores' ||
+        r.approvals?.currentApprover === 'reprovado'
+      ) {
+        return;
+      }
       const sec = r.sector;
       if (!map[sec]) {
         map[sec] = { sector: sec, total: 0, count: 0 };
@@ -263,7 +270,12 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     return { list, maxVal, periodTotal, periodCount };
   }, [filteredAnalyticsRequests]);
 
-  // Chart Data 2: Monthly Evolution (12 months of selected year)
+  // Lista completa de setores presentes na esteira (independente do mês do gráfico)
+  const availablePipelineSectors = useMemo(() => {
+    return Array.from(new Set(approverPipelineRequests.map(r => r.sector).filter(Boolean))).sort();
+  }, [approverPipelineRequests]);
+
+  // Chart Data 2: Monthly Evolution (12 months of selected year, exclui reprovados e cancelados)
   const monthlyEvolutionData = useMemo(() => {
     const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const months = monthNames.map((name, idx) => ({
@@ -275,6 +287,13 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     }));
 
     approverPipelineRequests.forEach(r => {
+      if (
+        r.purchaseStatus === 'cancelado' ||
+        r.purchaseStatus === 'reprovado_aprovadores' ||
+        r.approvals?.currentApprover === 'reprovado'
+      ) {
+        return;
+      }
       const d = getRequestDate(r);
       if (d && d.getFullYear() === selectedYear) {
         const m = d.getMonth();
@@ -303,9 +322,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
         r => r.purchaseStatus === 'em_aprovacao' && r.approvals?.currentApprover !== 'concluido' && r.approvals?.currentApprover !== 'reprovado'
       );
     } else if (activeTab === 'aprovados') {
-      list = approverPipelineRequests.filter(
-        r => r.approvals?.currentApprover === 'concluido' || r.purchaseStatus === 'pedido_emitido' || r.purchaseStatus === 'compra_realizada'
-      );
+      list = approverPipelineRequests.filter(r => isApprovalChainCompleted(r.approvals));
     } else if (activeTab === 'reprovados') {
       list = approverPipelineRequests.filter(
         r => r.purchaseStatus === 'reprovado_aprovadores' || r.approvals?.currentApprover === 'reprovado'
@@ -318,12 +335,12 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
-      list = list.filter(r => 
-        r.code.toLowerCase().includes(q) ||
-        r.title.toLowerCase().includes(q) ||
-        r.supplier?.toLowerCase().includes(q) ||
-        r.requesterName.toLowerCase().includes(q) ||
-        r.sector.toLowerCase().includes(q)
+      list = list.filter(r =>
+        (r.code || '').toLowerCase().includes(q) ||
+        (r.title || '').toLowerCase().includes(q) ||
+        (r.supplier || '').toLowerCase().includes(q) ||
+        (r.requesterName || '').toLowerCase().includes(q) ||
+        (r.sector || '').toLowerCase().includes(q)
       );
     }
 
@@ -784,7 +801,11 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                   {/* Barras Verticais */}
                   <div className="relative flex items-end justify-around gap-3 sm:gap-6 min-h-[280px] px-2 overflow-x-auto">
                     {sectorSpendData.list.map((item) => {
-                      const pct = (item.total / sectorSpendData.maxVal) * 100;
+                      const barHeightPct = (item.total / sectorSpendData.maxVal) * 100;
+                      const sharePct =
+                        sectorSpendData.periodTotal > 0
+                          ? (item.total / sectorSpendData.periodTotal) * 100
+                          : 0;
                       const color = getSectorColor(item.sector as any);
 
                       return (
@@ -798,7 +819,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                               {formatCurrency(item.total)}
                             </span>
                             <span className="text-[10px] font-semibold text-purple-700 bg-purple-100/80 px-2 py-0.5 rounded-full mt-0.5 inline-block">
-                              {pct.toFixed(0)}%
+                              {sharePct.toFixed(0)}%
                             </span>
                           </div>
 
@@ -807,7 +828,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                             <div className="w-12 sm:w-16 md:w-20 h-full flex items-end justify-center rounded-t-xl bg-slate-100/90 p-1">
                               <div
                                 className="w-full rounded-t-lg bg-gradient-to-t from-purple-700 via-purple-600 to-indigo-500 transition-all duration-700 group-hover:from-purple-800 group-hover:to-indigo-600 shadow-sm"
-                                style={{ height: `${Math.max(pct, 6)}%` }}
+                                style={{ height: `${Math.max(barHeightPct, 6)}%` }}
                               />
                             </div>
                           </div>
@@ -1011,8 +1032,8 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
               className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-700 font-medium focus:ring-2 focus:ring-purple-500 outline-hidden"
             >
               <option value="todos">Todos Setores</option>
-              {sectorSpendData.list.map(s => (
-                <option key={s.sector} value={s.sector}>{s.sector}</option>
+              {availablePipelineSectors.map(sec => (
+                <option key={sec} value={sec}>{sec}</option>
               ))}
             </select>
           </div>
@@ -1153,7 +1174,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                         </div>
                         <h4 className="text-base font-bold text-slate-900 mt-1">{req.title}</h4>
                         <div className="text-xs text-slate-500 mt-0.5">
-                          Solicitado por <strong>{req.requesterName}</strong> ({req.requesterEmail}) em {formatDate(req.createdAt)}
+                          Solicitado por <strong>{req.requesterName}</strong> em {formatDate(req.createdAt)}
                         </div>
                       </div>
 
@@ -1715,6 +1736,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                                     const handlePickQuote = (e: React.MouseEvent) => {
                                       e.stopPropagation();
                                       if (showOnlyWinningQuote || isSelected) return;
+                                      if (!canApprove && currentUser.role !== 'master') return;
                                       const ok = storage.selectWinningQuote(req.id, q.id, currentUser, group.itemId);
                                       if (ok) {
                                         setActionSuccessMsg(

@@ -79,7 +79,8 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
     r.purchaseStatus !== 'entrega_parcial' &&
     r.purchaseStatus !== 'pedido_em_atraso' &&
     r.purchaseStatus !== 'entregue' &&
-    r.purchaseStatus !== 'cancelado';
+    r.purchaseStatus !== 'cancelado' &&
+    r.purchaseStatus !== 'reprovado_aprovadores';
 
   const isRequestInApproval = (r: PurchaseRequest) => {
     if (
@@ -278,14 +279,14 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
       const q = searchQuery.toLowerCase();
       list = list.filter(
         r =>
-          r.title.toLowerCase().includes(q) ||
-          r.code.toLowerCase().includes(q) ||
-          r.sector.toLowerCase().includes(q) ||
-          (r.project && r.project.toLowerCase().includes(q)) ||
-          r.requesterName.toLowerCase().includes(q) ||
+          (r.title || '').toLowerCase().includes(q) ||
+          (r.code || '').toLowerCase().includes(q) ||
+          (r.sector || '').toLowerCase().includes(q) ||
+          (r.project || '').toLowerCase().includes(q) ||
+          (r.requesterName || '').toLowerCase().includes(q) ||
           (r.description || '').toLowerCase().includes(q) ||
-          (r.supplier && r.supplier.toLowerCase().includes(q)) ||
-          (r.purchaseOrderNumber && r.purchaseOrderNumber.toLowerCase().includes(q))
+          (r.supplier || '').toLowerCase().includes(q) ||
+          (r.purchaseOrderNumber || '').toLowerCase().includes(q)
       );
     }
 
@@ -664,22 +665,40 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                     ? historyRequests.length
                     : activeTab === 'compras_realizadas'
                       ? purchasedRequests.length
-                      : activeRequests.length}
+                      : activeTab === 'cotacao'
+                        ? waitingQuoteRequests.length
+                        : activeTab === 'aprovadores'
+                          ? approversCount
+                          : activeTab === 'liberadas'
+                            ? releasedRequests.length
+                            : activeTab === 'atrasadas'
+                              ? delayedRequests.length
+                              : activeTab === 'pedidos_atrasados'
+                                ? delayedOrders.length
+                                : activeRequests.length}
                 </span>
               </button>
 
               {/* Sector Buttons */}
               <div className="pt-1.5 space-y-1 border-t border-slate-100">
                 {ALL_SECTORS.map((sec) => {
-                  const activeCount = activeRequests.filter(r => r.sector === sec).length;
-                  const purchasedCount = purchasedRequests.filter(r => r.sector === sec).length;
-                  const historyCount = historyRequests.filter(r => r.sector === sec).length;
-                  const count =
+                  const tabSourceList =
                     activeTab === 'faturados'
-                      ? historyCount
+                      ? historyRequests
                       : activeTab === 'compras_realizadas'
-                        ? purchasedCount
-                        : activeCount;
+                        ? purchasedRequests
+                        : activeTab === 'cotacao'
+                          ? waitingQuoteRequests
+                          : activeTab === 'aprovadores'
+                            ? allRequests.filter(r => isRequestInApproval(r))
+                            : activeTab === 'liberadas'
+                              ? releasedRequests
+                              : activeTab === 'atrasadas'
+                                ? delayedRequests
+                                : activeTab === 'pedidos_atrasados'
+                                  ? delayedOrders
+                                  : activeRequests;
+                  const count = tabSourceList.filter(r => r.sector === sec).length;
                   const sectorColor = getSectorColor(sec);
                   const isSelected = selectedSector === sec;
 
@@ -1179,7 +1198,9 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                                     </span>
                                   ) : (
                                     <span className="bg-cyan-100 text-cyan-800 px-1.5 py-0.2 rounded font-bold">
-                                      {req.quotes ? req.quotes.length : req.items?.reduce((acc, it) => acc + (it.quotes?.length || 0), 0)} orç.
+                                      {(req.quotes && req.quotes.length > 0
+                                        ? req.quotes.length
+                                        : req.items?.reduce((acc, it) => acc + (it.quotes?.length || 0), 0)) || 0} orç.
                                     </span>
                                   )
                                 )}

@@ -173,68 +173,101 @@ export default function App() {
   useEffect(() => {
     if (!currentUser) return;
 
+    let isSyncing = false;
+    const isPurchasingMember =
+      currentUser.role === 'compras' ||
+      currentUser.role === 'master' ||
+      (currentUser.role === 'gestor' && currentUser.sector === 'Compras');
+
     const interval = setInterval(async () => {
-      const prevRequests = storage.getAllRequests();
-      const hasChanges = await storage.syncWithBackend();
-      if (hasChanges) {
-        const newRequests = storage.getAllRequests();
-        const prevMap = new Map(prevRequests.map(r => [r.id, r]));
+      if (isSyncing) return;
+      isSyncing = true;
+      try {
+        const prevRequests = storage.getAllRequests();
+        const hasChanges = await storage.syncWithBackend();
+        if (hasChanges) {
+          const newRequests = storage.getAllRequests();
+          const prevMap = new Map(prevRequests.map(r => [r.id, r]));
+          let shouldPlaySound = false;
 
-        for (const req of newRequests) {
-          const prev = prevMap.get(req.id);
+          for (const req of newRequests) {
+            const prev = prevMap.get(req.id);
 
-          // 1. Nova solicitação detectada
-          if (!prev) {
-            if (currentUser.role === 'master' || (currentUser.role === 'gestor' && currentUser.sector === req.sector)) {
-              const title = `⚡ Nova Solicitação: ${req.code}`;
-              const body = `${req.requesterName} solicitou ${req.title} (${req.sector}).`;
-              sendDesktopNotification(title, { body, tag: `new-req-${req.id}` });
-              pushSystemNotification({ title, message: body, type: 'request', requestCode: req.code });
-              playNotificationSound();
+            // 1. Nova solicitação detectada
+            if (!prev) {
+              const isDirectToPurchasing =
+                req.managerApprovalStatus === 'aprovado' &&
+                req.purchaseStatus === 'recebido_em_compras';
+
+              if (
+                currentUser.role === 'master' ||
+                (currentUser.role === 'gestor' && currentUser.sector === req.sector)
+              ) {
+                const title = `⚡ Nova Solicitação: ${req.code}`;
+                const body = `${req.requesterName} solicitou ${req.title} (${req.sector}).`;
+                sendDesktopNotification(title, { body, tag: `new-req-${req.id}` });
+                pushSystemNotification({ title, message: body, type: 'request', requestCode: req.code });
+                shouldPlaySound = true;
+              } else if (isDirectToPurchasing && isPurchasingMember) {
+                const title = `📦 Nova Solicitação em Compras: ${req.code}`;
+                const body = `${req.requesterName} (${req.sector}) enviou ${req.title} direto para cotação.`;
+                sendDesktopNotification(title, { body, tag: `new-direct-${req.id}` });
+                pushSystemNotification({ title, message: body, type: 'purchasing', requestCode: req.code });
+                shouldPlaySound = true;
+              }
+              continue;
             }
-            continue;
+
+            // 2. Aprovado pelo Gestor -> Avisar Compras (incluindo Gestor de Compras) e Master
+            if (prev.managerApprovalStatus === 'pendente' && req.managerApprovalStatus === 'aprovado') {
+              if (isPurchasingMember) {
+                const title = `📦 Solicitação Aprovada pelo Gestor: ${req.code}`;
+                const body = `${req.title} foi aprovada e aguarda cotação comercial.`;
+                sendDesktopNotification(title, { body, tag: `mgr-appr-${req.id}` });
+                pushSystemNotification({ title, message: body, type: 'purchasing', requestCode: req.code });
+                shouldPlaySound = true;
+              }
+            }
+
+            // 2B. Chegou na vez do aprovador executivo logado (Fernando / Eduardo / Luiz)
+            const myApproverRole = getApproverFromUser(currentUser);
+            if (
+              myApproverRole &&
+              req.purchaseStatus === 'em_aprovacao' &&
+              req.approvals?.currentApprover === myApproverRole &&
+              prev.approvals?.currentApprover !== myApproverRole
+            ) {
+              const title = `🛡️ Aprovação Pendente (${myApproverRole}): ${req.code}`;
+              const body = `${req.title} (${req.sector}) aguarda sua aprovação na Área Aprovadores.`;
+              sendDesktopNotification(title, {
+                body,
+                tag: `appr-turn-${req.id}-${myApproverRole}`,
+              });
+              pushSystemNotification({ title, message: body, type: 'approval', requestCode: req.code });
+              shouldPlaySound = true;
+            }
+
+            // 3. 100% Aprovado pela Diretoria -> Avisar Solicitante, Compras e Master
+            const isNowDone = getRequestPurchaseReleaseInfo(req).isReleased;
+            const wasDone = getRequestPurchaseReleaseInfo(prev).isReleased;
+
+            if (!wasDone && isNowDone) {
+              if (isPurchasingMember || currentUser.id === req.requesterId) {
+                const title = `✅ Pedido 100% Aprovado: ${req.code}`;
+                const body = `${req.title} foi aprovado pela Diretoria e liberado para compra!`;
+                sendDesktopNotification(title, { body, tag: `full-appr-${req.id}` });
+                pushSystemNotification({ title, message: body, type: 'approval', requestCode: req.code });
+                shouldPlaySound = true;
+              }
+            }
           }
 
-          // 2. Aprovado pelo Gestor -> Avisar Compras e Master
-          if (prev.managerApprovalStatus === 'pendente' && req.managerApprovalStatus === 'aprovado') {
-            if (currentUser.role === 'compras' || currentUser.role === 'master') {
-              const title = `📦 Solicitação Aprovada pelo Gestor: ${req.code}`;
-              const body = `${req.title} foi aprovada e aguarda cotação comercial.`;
-              sendDesktopNotification(title, { body, tag: `mgr-appr-${req.id}` });
-              pushSystemNotification({ title, message: body, type: 'purchasing', requestCode: req.code });
-              playNotificationSound();
-            }
-          }
-
-          // 2B. Chegou na vez do aprovador executivo logado (Fernando / Eduardo / Luiz)
-          const myApproverRole = getApproverFromUser(currentUser);
-          if (
-            myApproverRole &&
-            req.purchaseStatus === 'em_aprovacao' &&
-            req.approvals?.currentApprover === myApproverRole &&
-            prev.approvals?.currentApprover !== myApproverRole
-          ) {
-            sendDesktopNotification(`🛡️ Aprovação Pendente (${myApproverRole}): ${req.code}`, {
-              body: `${req.title} (${req.sector}) aguarda sua aprovação na Área Aprovadores.`,
-              tag: `appr-turn-${req.id}-${myApproverRole}`,
-            });
+          if (shouldPlaySound) {
             playNotificationSound();
           }
-
-          // 3. 100% Aprovado pela Diretoria -> Avisar Solicitante, Compras e Master
-          const isNowDone = getRequestPurchaseReleaseInfo(req).isReleased;
-          const wasDone = getRequestPurchaseReleaseInfo(prev).isReleased;
-
-          if (!wasDone && isNowDone) {
-            if (currentUser.role === 'compras' || currentUser.role === 'master' || currentUser.id === req.requesterId) {
-              const title = `✅ Pedido 100% Aprovado: ${req.code}`;
-              const body = `${req.title} foi aprovado pela Diretoria e liberado para compra!`;
-              sendDesktopNotification(title, { body, tag: `full-appr-${req.id}` });
-              pushSystemNotification({ title, message: body, type: 'approval', requestCode: req.code });
-              playNotificationSound();
-            }
-          }
         }
+      } finally {
+        isSyncing = false;
       }
     }, 25000);
 

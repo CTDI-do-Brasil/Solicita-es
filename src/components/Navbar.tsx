@@ -155,11 +155,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       if (!u || u.role === 'master') return false;
       if (!q) return true;
       return (
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.sector.toLowerCase().includes(q) ||
-        u.position.toLowerCase().includes(q) ||
-        u.role.toLowerCase().includes(q)
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.sector || '').toLowerCase().includes(q) ||
+        (u.position || '').toLowerCase().includes(q) ||
+        (u.role || '').toLowerCase().includes(q)
       );
     });
   }, [users, simUserSearch]);

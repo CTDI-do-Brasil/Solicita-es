@@ -153,7 +153,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
     const orderedItems = [...items].reverse();
     const processedItems: RequestItem[] = orderedItems.map((it, idx) => {
       let finalLink = it.linkUrl.trim();
-      if (finalLink && !finalLink.startsWith('http://') && !finalLink.startsWith('https://')) {
+      if (finalLink && !/^https?:\/\//i.test(finalLink)) {
         finalLink = 'https://' + finalLink;
       }
       return {
@@ -483,8 +483,8 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                       </label>
                       <input
                         type="number"
-                        min="1"
-                        step="1"
+                        min={['kg', 'metros', 'litros'].includes((item.unit || '').toLowerCase()) ? '0.01' : '1'}
+                        step={['kg', 'metros', 'litros'].includes((item.unit || '').toLowerCase()) ? 'any' : '1'}
                         required
                         value={item.quantity}
                         onChange={(e) => handleItemChange(index, 'quantity', e.target.value)}

@@ -307,10 +307,10 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         u.role === userRoleFilter ||
         (userRoleFilter === 'aprovador' && Boolean(u.isApprover));
       const matchSearch = !userSearch.trim() || 
-        u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
-        u.email.toLowerCase().includes(userSearch.toLowerCase()) ||
+        (u.name || '').toLowerCase().includes(userSearch.toLowerCase()) ||
+        (u.email || '').toLowerCase().includes(userSearch.toLowerCase()) ||
         (u.position || '').toLowerCase().includes(userSearch.toLowerCase()) ||
-        u.sector.toLowerCase().includes(userSearch.toLowerCase());
+        (u.sector || '').toLowerCase().includes(userSearch.toLowerCase());
       return matchSector && matchRole && matchSearch;
     });
   }, [users, userSectorFilter, userRoleFilter, userSearch]);
@@ -324,10 +324,10 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         (reqStatusFilter === 'pendente_gestor' && r.managerApprovalStatus === 'pendente') ||
         (reqStatusFilter === 'pedido_em_atraso' && isOrderDelayed(r));
       const matchSearch = !reqSearch.trim() ||
-        r.title.toLowerCase().includes(reqSearch.toLowerCase()) ||
-        r.code.toLowerCase().includes(reqSearch.toLowerCase()) ||
-        r.sector.toLowerCase().includes(reqSearch.toLowerCase()) ||
-        r.requesterName.toLowerCase().includes(reqSearch.toLowerCase());
+        (r.title || '').toLowerCase().includes(reqSearch.toLowerCase()) ||
+        (r.code || '').toLowerCase().includes(reqSearch.toLowerCase()) ||
+        (r.sector || '').toLowerCase().includes(reqSearch.toLowerCase()) ||
+        (r.requesterName || '').toLowerCase().includes(reqSearch.toLowerCase());
       return matchSector && matchStatus && matchSearch;
     });
   }, [allRequests, reqSectorFilter, reqStatusFilter, reqSearch]);
@@ -1744,7 +1744,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               const secSpent = secRequests
                 .filter(r => isPurchaseCompletedForBilling(r))
                 .reduce((acc, r) => acc + (r.totalPrice || 0), 0);
-              const secManager = secUsers.find(u => u.role === 'gestor');
+              const secManager = secUsers.find(u => u.role === 'gestor' || u.role === 'aprovador');
               const secColor = getSectorColor(sec);
 
               return (

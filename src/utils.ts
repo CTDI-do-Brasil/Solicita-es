@@ -1,7 +1,7 @@
 import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, ProjectColorKey, ProjectItem, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, PurchaseApprovals, ApproverStepState } from './types';
 
 export function formatCurrency(value?: number | null): string {
-  if (value === undefined || value === null || isNaN(value)) {
+  if (value === undefined || value === null || typeof value !== 'number' || !Number.isFinite(value)) {
     return 'Não cotado';
   }
   return new Intl.NumberFormat('pt-BR', {
@@ -10,11 +10,30 @@ export function formatCurrency(value?: number | null): string {
   }).format(value);
 }
 
+/**
+ * Converte strings de data evitando o shift de -1 dia em UTC-3 para strings "YYYY-MM-DD" puras.
+ */
+export function parseLocalDateSafe(dateString?: string | null): Date | null {
+  if (!dateString || typeof dateString !== 'string') return null;
+  const trimmed = dateString.trim();
+  if (!trimmed) return null;
+  const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateOnlyMatch) {
+    const year = Number(dateOnlyMatch[1]);
+    const month = Number(dateOnlyMatch[2]);
+    const day = Number(dateOnlyMatch[3]);
+    const d = new Date(year, month - 1, day, 12, 0, 0);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const parsed = new Date(trimmed);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export function formatDate(dateString?: string): string {
   if (!dateString) return '-';
   try {
-    const d = new Date(dateString);
-    if (isNaN(d.getTime())) return dateString;
+    const d = parseLocalDateSafe(dateString);
+    if (!d) return dateString;
     return new Intl.DateTimeFormat('pt-BR', {
       day: '2-digit',
       month: '2-digit',
@@ -702,11 +721,15 @@ export function hasValidQuoteBudget(request?: {
   items?: Array<{ quotes?: Array<{ totalPrice?: number }> }>;
 } | null): boolean {
   if (!request) return false;
-  if (request.totalPrice !== undefined && request.totalPrice > 0) return true;
-  if (request.quotes && request.quotes.some(q => (q.totalPrice || 0) > 0)) return true;
+  if (typeof request.totalPrice === 'number' && request.totalPrice > 0) return true;
+  if (Array.isArray(request.quotes) && request.quotes.some(q => q && (q.totalPrice || 0) > 0)) {
+    return true;
+  }
   if (
-    request.items &&
-    request.items.some(it => it.quotes && it.quotes.some(q => (q.totalPrice || 0) > 0))
+    Array.isArray(request.items) &&
+    request.items.some(
+      it => it && Array.isArray(it.quotes) && it.quotes.some(q => q && (q.totalPrice || 0) > 0)
+    )
   ) {
     return true;
   }
@@ -870,8 +893,23 @@ export function getApproverDelayInfo(request?: PurchaseRequest | null): {
     };
   }
 
-  const receivedIso =
+  // Calcula o relógio de 48h a partir do momento em que a etapa ATUAL recebeu a vez
+  let receivedIso =
     request.approvals.sentToApproversAt || request.updatedAt || request.createdAt;
+  if (cur === 'Eduardo') {
+    receivedIso =
+      request.approvals.fernando?.approvedAt ||
+      request.approvals.sentToApproversAt ||
+      request.updatedAt ||
+      request.createdAt;
+  } else if (cur === 'Luiz') {
+    receivedIso =
+      request.approvals.eduardo?.approvedAt ||
+      request.approvals.fernando?.approvedAt ||
+      request.approvals.sentToApproversAt ||
+      request.updatedAt ||
+      request.createdAt;
+  }
   const receivedTime = new Date(receivedIso).getTime();
   if (isNaN(receivedTime)) {
     return {
@@ -926,10 +964,9 @@ export function isOrderDelayed(request?: PurchaseRequest | null): boolean {
     return true;
   }
 
-  // 2. Pedidos já comprados ou emitidos
+  // 2. Pedidos já comprados / em acompanhamento de entrega (exclui pedido_emitido ainda não comprado)
   const isPurchased =
     request.purchaseStatus === 'compra_realizada' ||
-    request.purchaseStatus === 'pedido_emitido' ||
     request.purchaseStatus === 'em_transito' ||
     request.purchaseStatus === 'entrega_parcial';
 
@@ -940,27 +977,43 @@ export function isOrderDelayed(request?: PurchaseRequest | null): boolean {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  // Verificação por data prevista de entrega (se informada)
+  // Verificação por data prevista de entrega (quando informada, prevalece sobre o prazo estimado)
   if (request.expectedDeliveryDate) {
-    const expDate = new Date(request.expectedDeliveryDate);
-    if (!isNaN(expDate.getTime())) {
+    const expDate = parseLocalDateSafe(request.expectedDeliveryDate);
+    if (expDate) {
       expDate.setHours(0, 0, 0, 0);
-      if (expDate < today) {
-        return true;
-      }
+      return expDate < today;
     }
   }
 
   // Verificação por prazo de entrega + data da compra
   if (request.purchaseDate && request.deliveryDeadline) {
-    const daysMatch = request.deliveryDeadline.match(/\d+/);
+    const lowerDeadline = request.deliveryDeadline.toLowerCase();
+    const daysMatch = lowerDeadline.match(/\d+/);
     if (daysMatch) {
-      const days = parseInt(daysMatch[0], 10);
-      const isBusinessDays =
-        request.deliveryDeadline.toLowerCase().includes('úteis') ||
-        request.deliveryDeadline.toLowerCase().includes('uteis');
-      const pDate = new Date(request.purchaseDate);
-      if (!isNaN(pDate.getTime())) {
+      let rawNum = parseInt(daysMatch[0], 10);
+      if (isNaN(rawNum) || rawNum <= 0) return false;
+
+      let days = rawNum;
+      let isBusinessDays =
+        lowerDeadline.includes('úteis') || lowerDeadline.includes('uteis');
+
+      if (lowerDeadline.includes('semana')) {
+        days = rawNum * 7;
+        isBusinessDays = false;
+      } else if (lowerDeadline.includes('hora')) {
+        days = Math.max(1, Math.ceil(rawNum / 24));
+        isBusinessDays = false;
+      } else if (lowerDeadline.includes('mês') || lowerDeadline.includes('mes')) {
+        days = rawNum * 30;
+        isBusinessDays = false;
+      }
+
+      // Trava de segurança para evitar loop infinito/travamento com números absurdos (ex.: datas digitadas no prazo)
+      days = Math.min(days, 365);
+
+      const pDate = parseLocalDateSafe(request.purchaseDate);
+      if (pDate) {
         const targetDate = new Date(pDate);
         if (isBusinessDays) {
           let added = 0;
@@ -989,15 +1042,21 @@ export function isUserApprover(user?: User | null): boolean {
   return user.role === 'aprovador' || Boolean(user.isApprover);
 }
 
-export function getApproverFromUser(user: User): ApproverName | null {
+export function getApproverFromUser(user?: User | null): ApproverName | null {
+  if (!user) return null;
   if (user.role === 'aprovador' || user.role === 'master' || user.isApprover) {
     if (user.approverLevel && APPROVAL_CHAIN.includes(user.approverLevel)) {
       return user.approverLevel;
     }
-    const nameLower = (user.name || '').toLowerCase();
+    const nameLower = (user.name || '').trim().toLowerCase();
+    const firstName = nameLower.split(/\s+/)[0] || '';
+    if (firstName === 'fernando') return 'Fernando';
+    if (firstName === 'eduardo') return 'Eduardo';
+    if (firstName === 'luiz' || firstName === 'luis') return 'Luiz';
     if (nameLower.includes('fernando') && !nameLower.includes('luiz')) return 'Fernando';
-    if (nameLower.includes('eduardo')) return 'Eduardo';
+    if (nameLower.includes('eduardo') && !nameLower.includes('luiz')) return 'Eduardo';
     if (nameLower.includes('luiz')) return 'Luiz';
+    if (nameLower.includes('eduardo')) return 'Eduardo';
   }
   return null;
 }
@@ -1243,7 +1302,9 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
     if (isApprovalChainCompleted(ap)) {
       const isFinished =
         request.purchaseStatus === 'compra_realizada' ||
+        request.purchaseStatus === 'em_transito' ||
         request.purchaseStatus === 'entrega_parcial' ||
+        request.purchaseStatus === 'pedido_em_atraso' ||
         request.purchaseStatus === 'entregue';
       const summary = getApprovalsSummaryText(ap);
       return {
@@ -1290,6 +1351,7 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'em_transito' ||
     request.purchaseStatus === 'entrega_parcial' ||
+    request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue'
   ) {
     return {
@@ -1357,16 +1419,19 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
  */
 export function isRequestWaitingQuote(request: PurchaseRequest): boolean {
   if (
+    request.managerApprovalStatus === 'pendente' ||
+    request.managerApprovalStatus === 'reprovado' ||
+    request.purchaseStatus === 'aguardando_aprovacao_gestor' ||
+    request.purchaseStatus === 'reprovado_aprovadores' ||
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'entrega_parcial' ||
     request.purchaseStatus === 'entregue' ||
     request.purchaseStatus === 'cancelado' ||
     request.purchaseStatus === 'pedido_emitido' ||
-    request.purchaseStatus === 'em_transito'
+    request.purchaseStatus === 'em_transito' ||
+    request.purchaseStatus === 'pedido_em_atraso' ||
+    request.purchaseStatus === 'em_aprovacao'
   ) {
-    return false;
-  }
-  if (request.purchaseStatus === 'em_aprovacao') {
     return false;
   }
   // Se está explicitamente recebido em compras ou em cotação

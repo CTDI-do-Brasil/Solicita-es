@@ -97,8 +97,8 @@ export async function sendDesktopNotification(
     console.warn('[Desktop Notification] Falha ao instanciar new Notification():', err);
   }
 
-  // 2. Se houver Service Worker ativo, dispara também via showNotification (persistente)
-  if ('serviceWorker' in navigator) {
+  // 2. Fallback via Service Worker somente se new Notification() não disparou (evita notificações duplicadas)
+  if (!triggered && 'serviceWorker' in navigator) {
     try {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg && reg.active && reg.showNotification) {

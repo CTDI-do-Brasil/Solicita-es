@@ -17,9 +17,7 @@ export const DeliveryReceiptModal: React.FC<DeliveryReceiptModalProps> = ({
   onClose,
   onConfirmed,
 }) => {
-  const [receiptType, setReceiptType] = useState<'parcial' | 'completo'>(
-    request.purchaseStatus === 'entrega_parcial' ? 'completo' : 'completo'
-  );
+  const [receiptType, setReceiptType] = useState<'parcial' | 'completo'>('completo');
   const [notes, setNotes] = useState(request.deliveryReceiptNotes || '');
   const [error, setError] = useState('');
 
@@ -29,7 +27,12 @@ export const DeliveryReceiptModal: React.FC<DeliveryReceiptModalProps> = ({
 
     const ok = storage.registerDeliveryReceipt(request.id, currentUser, receiptType, notes);
     if (!ok) {
-      setError('Somente o solicitante pode registrar o recebimento desta solicitação.');
+      const latest = storage.getRequestById(request.id);
+      if (latest && (latest.purchaseStatus === 'entregue' || latest.purchaseStatus === 'cancelado')) {
+        setError('Esta solicitação já foi finalizada ou cancelada. Recarregue para ver o status atualizado.');
+      } else {
+        setError('Somente o solicitante pode registrar o recebimento desta solicitação.');
+      }
       return;
     }
 

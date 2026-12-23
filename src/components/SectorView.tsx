@@ -112,7 +112,11 @@ export const SectorView: React.FC<SectorViewProps> = ({
 
   const activeOrdersCount = useMemo(() => {
     return sectorRequests.filter(
-      r => r.managerApprovalStatus === 'aprovado' && r.purchaseStatus !== 'entregue' && r.purchaseStatus !== 'cancelado'
+      r =>
+        r.managerApprovalStatus === 'aprovado' &&
+        r.purchaseStatus !== 'entregue' &&
+        r.purchaseStatus !== 'cancelado' &&
+        r.purchaseStatus !== 'reprovado_aprovadores'
     ).length;
   }, [sectorRequests]);
 
@@ -122,34 +126,34 @@ export const SectorView: React.FC<SectorViewProps> = ({
 
     if (activeTab === 'aprovacoes') {
       list = list.filter(r => r.managerApprovalStatus === 'pendente');
-    }
-
-    if (statusFilter !== 'todos') {
-      if (statusFilter === 'pendente_gestor') {
-        list = list.filter(r => r.managerApprovalStatus === 'pendente');
-      } else if (statusFilter === 'com_valor') {
-        list = list.filter(r => r.totalPrice !== undefined && r.totalPrice > 0);
-      } else if (statusFilter === 'pedido_em_atraso') {
-        list = list.filter(r => isOrderDelayed(r) || r.purchaseStatus === 'pedido_em_atraso');
-      } else {
-        list = list.filter(r => r.purchaseStatus === statusFilter);
+    } else {
+      if (statusFilter !== 'todos') {
+        if (statusFilter === 'pendente_gestor') {
+          list = list.filter(r => r.managerApprovalStatus === 'pendente');
+        } else if (statusFilter === 'com_valor') {
+          list = list.filter(r => r.totalPrice !== undefined && r.totalPrice > 0);
+        } else if (statusFilter === 'pedido_em_atraso') {
+          list = list.filter(r => isOrderDelayed(r) || r.purchaseStatus === 'pedido_em_atraso');
+        } else {
+          list = list.filter(r => r.purchaseStatus === statusFilter);
+        }
       }
-    }
 
-    if (projectFilter !== 'todos') {
-      list = list.filter(r => r.project === projectFilter);
+      if (projectFilter !== 'todos') {
+        list = list.filter(r => r.project === projectFilter);
+      }
     }
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       list = list.filter(
         r =>
-          r.title.toLowerCase().includes(q) ||
-          r.code.toLowerCase().includes(q) ||
-          r.requesterName.toLowerCase().includes(q) ||
-          (r.project && r.project.toLowerCase().includes(q)) ||
+          (r.title || '').toLowerCase().includes(q) ||
+          (r.code || '').toLowerCase().includes(q) ||
+          (r.requesterName || '').toLowerCase().includes(q) ||
+          (r.project || '').toLowerCase().includes(q) ||
           (r.description || '').toLowerCase().includes(q) ||
-          (r.purchaseOrderNumber && r.purchaseOrderNumber.toLowerCase().includes(q))
+          (r.purchaseOrderNumber || '').toLowerCase().includes(q)
       );
     }
 
@@ -885,47 +889,57 @@ export const SectorView: React.FC<SectorViewProps> = ({
       )}
 
       {/* View 3: Sector & Consolidated Monthly Spend Dashboard (Exclusivo Gestores e Master) */}
-      {isManager && activeTab === 'dashboard' && (
-        <div className="space-y-6">
-          <div className="p-4 bg-indigo-50/60 border border-indigo-200 rounded-xl text-xs text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <DollarSign className="w-4 h-4 text-indigo-600 shrink-0" />
-              <span>
-                <strong>Painel de Custos {dashboardScope === 'consolidado' ? 'Consolidado Geral' : `do Setor de ${currentUser.sector}`}:</strong> Demonstrativo de gastos e valores faturados por Compras.
-              </span>
+      {isManager && activeTab === 'dashboard' && (() => {
+        const canViewConsolidated =
+          currentUser.role === 'master' ||
+          currentUser.role === 'aprovador' ||
+          currentUser.role === 'compras' ||
+          Boolean(currentUser.isApprover);
+        const effectiveScope = canViewConsolidated ? dashboardScope : 'setor';
+        return (
+          <div className="space-y-6">
+            <div className="p-4 bg-indigo-50/60 border border-indigo-200 rounded-xl text-xs text-indigo-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <DollarSign className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>
+                  <strong>Painel de Custos {effectiveScope === 'consolidado' ? 'Consolidado Geral' : `do Setor de ${currentUser.sector}`}:</strong> Demonstrativo de gastos e valores faturados por Compras.
+                </span>
+              </div>
+              {canViewConsolidated && (
+                <div className="flex items-center gap-1.5 bg-white p-1 rounded-lg border border-indigo-200 text-xs font-semibold self-start sm:self-auto shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDashboardScope('setor')}
+                    className={`px-2.5 py-1 rounded-md transition-all ${
+                      effectiveScope === 'setor'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Meu Setor ({currentUser.sector})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDashboardScope('consolidado')}
+                    className={`px-2.5 py-1 rounded-md transition-all ${
+                      effectiveScope === 'consolidado'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Consolidado Geral
+                  </button>
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-1.5 bg-white p-1 rounded-lg border border-indigo-200 text-xs font-semibold self-start sm:self-auto shrink-0">
-              <button
-                type="button"
-                onClick={() => setDashboardScope('setor')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
-                  dashboardScope === 'setor'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Meu Setor ({currentUser.sector})
-              </button>
-              <button
-                type="button"
-                onClick={() => setDashboardScope('consolidado')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
-                  dashboardScope === 'consolidado'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Consolidado Geral
-              </button>
-            </div>
-          </div>
 
-          <MonthlySpendChart
-            requests={dashboardScope === 'consolidado' ? storage.getAllRequests() : sectorRequests}
-            targetSector={dashboardScope === 'consolidado' ? 'Todos' : currentUser.sector}
-          />
-        </div>
-      )}
+            <MonthlySpendChart
+              requests={effectiveScope === 'consolidado' ? storage.getAllRequests() : sectorRequests}
+              targetSector={effectiveScope === 'consolidado' ? 'Todos' : currentUser.sector}
+            />
+          </div>
+        );
+      })()}
 
       {/* View 4: Controle de Versões & Homologação (Exclusivo Master) */}
       {currentUser.role === 'master' && activeTab === 'versoes' && (

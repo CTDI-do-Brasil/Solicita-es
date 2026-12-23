@@ -865,8 +865,16 @@ export const storage = {
     const index = all.findIndex(r => r.id === requestId);
     if (index === -1) return false;
 
-    // Verify manager is of same sector (or master/compras)
-    if (manager.role !== 'master' && all[index].sector !== manager.sector && manager.role !== 'compras') {
+    const isAuthorizedRole =
+      manager.role === 'master' ||
+      manager.role === 'gestor' ||
+      manager.role === 'aprovador' ||
+      Boolean(manager.isApprover);
+    if (!isAuthorizedRole) return false;
+    if (manager.role !== 'master' && all[index].sector !== manager.sector) {
+      return false;
+    }
+    if (all[index].managerApprovalStatus !== 'pendente') {
       return false;
     }
 
@@ -885,7 +893,7 @@ export const storage = {
     };
 
     this.saveRequests(all);
-    api.updateRequest(all[index]).catch(() => {});
+    trackMutation(api.updateRequest(all[index]).catch(() => null));
     return true;
   },
 
@@ -898,7 +906,16 @@ export const storage = {
     const index = all.findIndex(r => r.id === requestId);
     if (index === -1) return false;
 
-    if (manager.role !== 'master' && all[index].sector !== manager.sector && manager.role !== 'compras') {
+    const isAuthorizedRole =
+      manager.role === 'master' ||
+      manager.role === 'gestor' ||
+      manager.role === 'aprovador' ||
+      Boolean(manager.isApprover);
+    if (!isAuthorizedRole) return false;
+    if (manager.role !== 'master' && all[index].sector !== manager.sector) {
+      return false;
+    }
+    if (all[index].managerApprovalStatus !== 'pendente') {
       return false;
     }
 
@@ -917,7 +934,7 @@ export const storage = {
     };
 
     this.saveRequests(all);
-    api.updateRequest(all[index]).catch(() => {});
+    trackMutation(api.updateRequest(all[index]).catch(() => null));
     return true;
   },
 
@@ -949,8 +966,17 @@ export const storage = {
 
     const currentApprovals = all[index].approvals;
     let newApprovals = currentApprovals;
+    let effectiveStatus = data.status;
+    let effectivePoNumber = data.purchaseOrderNumber || all[index].purchaseOrderNumber;
 
-    if (data.status === 'em_aprovacao' && (!currentApprovals || currentApprovals.currentApprover === 'reprovado')) {
+    const shouldStartFreshApproval =
+      data.status === 'em_aprovacao' &&
+      (!currentApprovals ||
+        currentApprovals.currentApprover === 'reprovado' ||
+        currentApprovals.currentApprover === 'concluido' ||
+        all[index].purchaseStatus !== 'em_aprovacao');
+
+    if (shouldStartFreshApproval) {
       const now = new Date().toISOString();
       const absenceConfig = this.getApproverAbsenceConfig();
       const candidateApprovals: PurchaseApprovals = {
@@ -964,7 +990,12 @@ export const storage = {
       };
 
       const { completed } = applyAutoSkipAndAdvance(candidateApprovals, 0, absenceConfig, now);
-      if (!completed && candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
+      if (completed) {
+        effectiveStatus = 'pedido_emitido';
+        if (!effectivePoNumber) {
+          effectivePoNumber = `OC-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
+        }
+      } else if (candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
         candidateApprovals.history = [
           ...(candidateApprovals.history || []),
           {
@@ -981,9 +1012,9 @@ export const storage = {
 
     all[index] = {
       ...all[index],
-      purchaseStatus: data.status,
+      purchaseStatus: effectiveStatus,
       project: data.project !== undefined ? data.project : all[index].project,
-      purchaseOrderNumber: data.purchaseOrderNumber || all[index].purchaseOrderNumber,
+      purchaseOrderNumber: effectivePoNumber,
       supplier: data.supplier !== undefined ? data.supplier : all[index].supplier,
       unitPrice: data.unitPrice !== undefined ? data.unitPrice : all[index].unitPrice,
       totalPrice: data.totalPrice !== undefined ? data.totalPrice : all[index].totalPrice,
@@ -1040,8 +1071,17 @@ export const storage = {
 
     const currentApprovals = all[index].approvals;
     let newApprovals = currentApprovals;
+    let effectiveStatus = data.status;
+    let effectivePoNumber = data.purchaseOrderNumber || all[index].purchaseOrderNumber;
 
-    if (data.status === 'em_aprovacao' && (!currentApprovals || currentApprovals.currentApprover === 'reprovado')) {
+    const shouldStartFreshApproval =
+      data.status === 'em_aprovacao' &&
+      (!currentApprovals ||
+        currentApprovals.currentApprover === 'reprovado' ||
+        currentApprovals.currentApprover === 'concluido' ||
+        all[index].purchaseStatus !== 'em_aprovacao');
+
+    if (shouldStartFreshApproval) {
       const now = new Date().toISOString();
       const absenceConfig = this.getApproverAbsenceConfig();
       const candidateApprovals: PurchaseApprovals = {
@@ -1055,7 +1095,12 @@ export const storage = {
       };
 
       const { completed } = applyAutoSkipAndAdvance(candidateApprovals, 0, absenceConfig, now);
-      if (!completed && candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
+      if (completed) {
+        effectiveStatus = 'pedido_emitido';
+        if (!effectivePoNumber) {
+          effectivePoNumber = `OC-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
+        }
+      } else if (candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
         candidateApprovals.history = [
           ...(candidateApprovals.history || []),
           {
@@ -1072,9 +1117,9 @@ export const storage = {
 
     const updatedRecord: PurchaseRequest = {
       ...all[index],
-      purchaseStatus: data.status,
+      purchaseStatus: effectiveStatus,
       project: data.project !== undefined ? data.project : all[index].project,
-      purchaseOrderNumber: data.purchaseOrderNumber || all[index].purchaseOrderNumber,
+      purchaseOrderNumber: effectivePoNumber,
       supplier: data.supplier !== undefined ? data.supplier : all[index].supplier,
       unitPrice: data.unitPrice !== undefined ? data.unitPrice : all[index].unitPrice,
       totalPrice: data.totalPrice !== undefined ? data.totalPrice : all[index].totalPrice,
@@ -1145,14 +1190,14 @@ export const storage = {
       ...req,
       purchaseStatus: receiptType === 'completo' ? 'entregue' : 'entrega_parcial',
       deliveryReceiptStatus: receiptType,
-      deliveryReceiptNotes: trimmedNotes || (receiptType === 'completo' ? req.deliveryReceiptNotes : ''),
+      deliveryReceiptNotes: trimmedNotes || req.deliveryReceiptNotes || undefined,
       deliveryReceivedAt: now,
       deliveryReceivedBy: requester.name,
       updatedAt: now,
     };
 
     this.saveRequests(all);
-    api.updateRequest(all[index]).catch(() => {});
+    trackMutation(api.updateRequest(all[index]).catch(() => null));
     return true;
   },
 
@@ -1364,7 +1409,7 @@ export const storage = {
     if (index === -1) return false;
 
     const req = all[index];
-    if (!req.approvals) return false;
+    if (!req.approvals || req.purchaseStatus !== 'em_aprovacao') return false;
 
     const now = new Date().toISOString();
     const current = req.approvals.currentApprover;
@@ -1548,7 +1593,7 @@ export const storage = {
             history: req.approvals.history ? [...req.approvals.history] : [],
           };
 
-          const { completed } = applyAutoSkipAndAdvance(
+          let { completed } = applyAutoSkipAndAdvance(
             ap,
             approverIdx,
             nextConfig,
@@ -1556,14 +1601,25 @@ export const storage = {
             `${devUser.name} (Ausência DEV)`
           );
 
-          // Só conclui automaticamente se já houve pelo menos 1 aprovação real anterior
+          // Só conclui automaticamente se já houve pelo menos 1 aprovação real anterior;
+          // caso contrário, reinicia a busca a partir de Fernando para redirecionar a um aprovador ativo (evita deadlock)
           const hasAnyRealApproval =
             ap.fernando?.status === 'aprovado' ||
             ap.eduardo?.status === 'aprovado' ||
             ap.luiz?.status === 'aprovado';
 
           if (completed && !hasAnyRealApproval) {
-            continue;
+            const restarted = applyAutoSkipAndAdvance(
+              ap,
+              0,
+              nextConfig,
+              now,
+              `${devUser.name} (Ausência DEV - redirecionado)`
+            );
+            completed = restarted.completed;
+            if (completed) {
+              continue;
+            }
           }
 
           all[i] = {
@@ -1601,7 +1657,10 @@ export const storage = {
     if (index === -1) return false;
 
     const req = all[index];
-    if (!req.approvals) return false;
+    if (!req.approvals || req.purchaseStatus !== 'em_aprovacao') return false;
+    if (user.role !== 'master' && req.approvals.currentApprover !== approverName) {
+      return false;
+    }
 
     const now = new Date().toISOString();
     const ap = { ...req.approvals };
@@ -1862,7 +1921,9 @@ export const storage = {
     } catch (e) {
       console.error('Failed to load versions from storage', e);
     }
-    localStorage.setItem(VERSIONS_STORAGE_KEY, JSON.stringify(INITIAL_VERSIONS));
+    try {
+      localStorage.setItem(VERSIONS_STORAGE_KEY, JSON.stringify(INITIAL_VERSIONS));
+    } catch {}
     return INITIAL_VERSIONS;
   },
 
@@ -1898,6 +1959,7 @@ export const storage = {
     };
 
     this.saveVersions(versions);
+    trackMutation(api.saveVersion(versions[index]).catch(() => null));
     return true;
   },
 
@@ -1919,6 +1981,7 @@ export const storage = {
     };
 
     this.saveVersions(versions);
+    trackMutation(api.saveVersion(versions[index]).catch(() => null));
     return true;
   },
 
@@ -1943,6 +2006,7 @@ export const storage = {
 
     versions.unshift(newVersion);
     this.saveVersions(versions);
+    trackMutation(api.saveVersion(newVersion).catch(() => null));
     return newVersion;
   },
 
@@ -1951,7 +2015,7 @@ export const storage = {
     let nextNum = 1;
     const numbers = all
       .map(r => {
-        const match = r.code.match(/^S(\d+)$/i);
+        const match = typeof r?.code === 'string' ? r.code.match(/^S(\d+)$/i) : null;
         return match ? parseInt(match[1], 10) : 0;
       })
       .filter(n => !isNaN(n) && n > 0);
@@ -2781,9 +2845,15 @@ export const storage = {
         }
       }
       if (remoteVersions && Array.isArray(remoteVersions) && remoteVersions.length > 0) {
-        localStorage.setItem(VERSIONS_STORAGE_KEY, JSON.stringify(remoteVersions));
-        window.dispatchEvent(new Event('storage-versions-updated'));
-        hasChanges = true;
+        const currentVersionsRaw = localStorage.getItem(VERSIONS_STORAGE_KEY);
+        const nextVersionsRaw = JSON.stringify(remoteVersions);
+        if (currentVersionsRaw !== nextVersionsRaw) {
+          try {
+            localStorage.setItem(VERSIONS_STORAGE_KEY, nextVersionsRaw);
+          } catch {}
+          window.dispatchEvent(new Event('storage-versions-updated'));
+          hasChanges = true;
+        }
       }
 
       if (hasChanges) {
