@@ -93,25 +93,27 @@ export default function App() {
   useEffect(() => {
     document.title = 'Nexus';
 
-    // Valida a sessão HttpOnly no servidor ao abrir a aplicação
-    (async () => {
-      const me = await api.getMe();
-      if (me.ok && me.user) {
-        storage.setCurrentUser(me.user);
-        setCurrentUser(me.user);
-        await storage.syncWithBackend();
-      } else if (me.unauthorized) {
-        if (storage.getCurrentUser()) {
+    // Valida a sessão HttpOnly no servidor SOMENTE se esta aba já estiver autenticada (ex: F5).
+    // Ao abrir uma nova aba ou reabrir o navegador (sessionStorage vazio), exige tela de Login.
+    const existingTabUser = storage.getCurrentUser();
+    if (existingTabUser) {
+      (async () => {
+        const me = await api.getMe();
+        if (me.ok && me.user) {
+          storage.setCurrentUser(me.user);
+          setCurrentUser(me.user);
+          await storage.syncWithBackend();
+        } else if (me.unauthorized) {
           storage.setCurrentUser(null);
           setCurrentUser(null);
           setImpersonatedUser(null);
           setMasterViewMode('console');
+        } else if (me.networkError && isLocalEnvironment()) {
+          // Modo offline apenas em localhost
+          await storage.syncWithBackend();
         }
-      } else if (me.networkError && isLocalEnvironment()) {
-        // Modo offline apenas em localhost
-        await storage.syncWithBackend();
-      }
-    })();
+      })();
+    }
 
     const handleAuthExpired = () => {
       storage.setCurrentUser(null);

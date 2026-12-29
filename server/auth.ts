@@ -3,7 +3,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { pool } from './db';
 
 export const SESSION_COOKIE_NAME = 'nexus_session';
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 dias
+const SESSION_TTL_SECONDS = 60 * 60 * 8; // 8 horas (cookie de sessão expira ao fechar o navegador)
 const SCRYPT_PREFIX = 'scrypt$';
 
 export type AuthUserRole = 'colaborador' | 'gestor' | 'compras' | 'aprovador' | 'master';
@@ -271,12 +271,12 @@ function isRequestHttps(req: Request): boolean {
 }
 
 export function setSessionCookie(req: Request, res: Response, token: string): void {
+  // Sem Max-Age / Expires: cookie de sessão, descartado automaticamente ao fechar o navegador
   const parts = [
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     'HttpOnly',
     'Path=/',
     'SameSite=Lax',
-    `Max-Age=${SESSION_TTL_SECONDS}`,
   ];
   if (isRequestHttps(req)) {
     parts.push('Secure');

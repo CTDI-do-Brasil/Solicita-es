@@ -613,7 +613,11 @@ export const storage = {
 
   getCurrentUser(): User | null {
     try {
-      const stored = localStorage.getItem(CURRENT_USER_KEY);
+      // Remove qualquer resquício antigo de localStorage para garantir sessão exclusiva por aba
+      if (localStorage.getItem(CURRENT_USER_KEY)) {
+        localStorage.removeItem(CURRENT_USER_KEY);
+      }
+      const stored = sessionStorage.getItem(CURRENT_USER_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed && 'password' in parsed) {
@@ -629,11 +633,13 @@ export const storage = {
 
   setCurrentUser(user: User | null) {
     try {
+      // Nunca persistir sessão em localStorage (evita auto-login ao reabrir aba/navegador)
+      localStorage.removeItem(CURRENT_USER_KEY);
       if (user) {
         const { password: _omitted, ...safeUser } = user;
-        localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(safeUser));
+        sessionStorage.setItem(CURRENT_USER_KEY, JSON.stringify(safeUser));
       } else {
-        localStorage.removeItem(CURRENT_USER_KEY);
+        sessionStorage.removeItem(CURRENT_USER_KEY);
       }
       window.dispatchEvent(new Event('storage-auth-updated'));
     } catch (e) {
