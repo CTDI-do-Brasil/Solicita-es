@@ -90,6 +90,7 @@ export const APPROVAL_CHAIN: ApproverName[] = ['Fernando', 'Eduardo', 'Luiz'];
 export const CSP_APPROVAL_SECTORS: SectorType[] = [
   'CSP Pinheiros',
   'CSP Manaus',
+  'IH Manaus',
 ];
 
 export function isCspApprovalSector(sector?: string | null): boolean {

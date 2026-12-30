@@ -122,7 +122,7 @@ export const DEMO_USERS: User[] = [
     createdAt: '2026-01-12T08:00:00Z',
   },
 
-  // Alçada Executiva de Aprovadores (Geral: Fernando -> Eduardo -> Luiz | CSP Pinheiros [Gestor Fábio] & CSP Manaus [Gestora Eriane]: Compras -> Sérgio -> Eduardo Reis -> Luiz Boreli)
+  // Alçada Executiva de Aprovadores (Geral: Fernando -> Eduardo -> Luiz | CSP Pinheiros [Fábio], CSP Manaus [Eriane] & IH Manaus [Janderson]: Compras -> Sérgio -> Eduardo Reis -> Luiz Boreli)
   {
     id: 'user-gestor-pinheiros',
     name: 'Fábio (CSP Pinheiros)',
@@ -142,6 +142,15 @@ export const DEMO_USERS: User[] = [
     createdAt: '2026-01-02T08:00:00Z',
   },
   {
+    id: 'user-gestor-ih-manaus',
+    name: 'Janderson (IH Manaus)',
+    email: 'janderson.ihmanaus@empresa.com',
+    role: 'gestor',
+    sector: 'IH Manaus',
+    position: 'Gestor da Operação IH Manaus',
+    createdAt: '2026-01-02T08:00:00Z',
+  },
+  {
     id: 'user-aprovador-fernando',
     name: 'Fernando Silva',
     email: 'fernando.aprovador@empresa.com',
@@ -154,11 +163,11 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'user-aprovador-sergio',
-    name: 'Sérgio (CSP Pinheiros / Manaus)',
+    name: 'Sérgio (CSP Pinheiros / CSP Manaus / IH Manaus)',
     email: 'sergio.csp@empresa.com',
     role: 'aprovador',
     sector: 'CSP Pinheiros',
-    position: '1º Aprovador - Operações CSP Pinheiros e CSP Manaus',
+    position: '1º Aprovador - Operações CSP Pinheiros, CSP Manaus e IH Manaus',
     approverLevel: 'Sergio',
     isApprover: true,
     createdAt: '2026-01-02T08:00:00Z',
@@ -169,7 +178,7 @@ export const DEMO_USERS: User[] = [
     email: 'eduardo.aprovador@empresa.com',
     role: 'aprovador',
     sector: 'Financeiro',
-    position: '2º Aprovador (Geral, CSP Pinheiros e CSP Manaus) - Diretor Financeiro',
+    position: '2º Aprovador (Geral, CSP Pinheiros, CSP Manaus e IH Manaus) - Diretor Financeiro',
     approverLevel: 'Eduardo',
     isApprover: true,
     createdAt: '2026-01-02T08:00:00Z',
@@ -180,7 +189,7 @@ export const DEMO_USERS: User[] = [
     email: 'luiz.aprovador@empresa.com',
     role: 'aprovador',
     sector: 'Administrativo',
-    position: '3º Aprovador (Geral, CSP Pinheiros e CSP Manaus) - Diretor Executivo (CEO)',
+    position: '3º Aprovador (Geral, CSP Pinheiros, CSP Manaus e IH Manaus) - Diretor Executivo (CEO)',
     approverLevel: 'Luiz',
     isApprover: true,
     createdAt: '2026-01-02T08:00:00Z',

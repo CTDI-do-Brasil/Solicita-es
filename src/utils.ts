@@ -1094,11 +1094,11 @@ export function getApproverRoleLabel(approver: ApproverName): string {
     case 'Fernando':
       return '1º Aprovador • Geral (Fernando)';
     case 'Sergio':
-      return '1º Aprovador • CSP Pinheiros / CSP Manaus (Sérgio)';
+      return '1º Aprovador • CSP Pinheiros / CSP Manaus / IH Manaus (Sérgio)';
     case 'Eduardo':
-      return '2º Aprovador • Eduardo Reis (Geral, CSP Pinheiros e CSP Manaus)';
+      return '2º Aprovador • Eduardo Reis (Geral e Operações Dedicadas)';
     case 'Luiz':
-      return '3º Aprovador • Luiz Boreli (Geral, CSP Pinheiros e CSP Manaus)';
+      return '3º Aprovador • Luiz Boreli (Geral e Operações Dedicadas)';
     default:
       return approver;
   }
@@ -1191,7 +1191,7 @@ export function isApprovalChainCompleted(
 
 /**
  * Retorna true somente quando o primeiro aprovador ativo (não pulado) já tiver aprovado.
- * Padrão: Fernando (ou Eduardo se Fernando ausente). CSP Pinheiros/Manaus: Sérgio (ou Eduardo se Sérgio ausente).
+ * Padrão: Fernando (ou Eduardo se Fernando ausente). CSP Pinheiros/CSP Manaus/IH Manaus: Sérgio (ou Eduardo se Sérgio ausente).
  */
 export function hasFirstActiveApproverDecided(
   approvals?: PurchaseApprovals,
