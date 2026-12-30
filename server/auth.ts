@@ -67,7 +67,10 @@ export function parseAllowedProjectsSafe(val: unknown, role?: string): string[] 
   return ['Manutenção/Engenharia'];
 }
 
+const DEDICATED_OPERATION_SECTORS = new Set(['Samsung Pinheiros', 'Samsung Manaus']);
+
 export function mapSafeUserRow(row: any): AuthUser {
+  const isDedicated = typeof row.sector === 'string' && DEDICATED_OPERATION_SECTORS.has(row.sector);
   return {
     id: row.id,
     name: row.name,
@@ -76,7 +79,7 @@ export function mapSafeUserRow(row: any): AuthUser {
     sector: row.sector,
     position: row.position || '',
     avatarUrl: row.avatar_url || undefined,
-    allowedProjects: parseAllowedProjectsSafe(row.allowed_projects, row.role),
+    allowedProjects: isDedicated ? [row.sector] : parseAllowedProjectsSafe(row.allowed_projects, row.role),
     isApprover: Boolean(row.is_approver) || row.role === 'aprovador',
     approverLevel: row.approver_level || undefined,
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),

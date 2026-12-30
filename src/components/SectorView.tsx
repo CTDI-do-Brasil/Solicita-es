@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { User, PurchaseRequest, SectorType, ProjectType } from '../types';
+import { User, PurchaseRequest, SectorType, ProjectType, isDedicatedOperationSector } from '../types';
 import { storage, canRegisterDeliveryReceipt } from '../storage';
 import { 
   formatCurrency, 
@@ -552,18 +552,20 @@ export const SectorView: React.FC<SectorViewProps> = ({
                   </select>
                 </div>
 
-                <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                  <select
-                    value={projectFilter}
-                    onChange={(e) => setProjectFilter(e.target.value)}
-                    className="w-full sm:w-auto px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 font-semibold focus:ring-2 focus:ring-indigo-500 outline-hidden"
-                  >
-                    <option value="todos">Todos os Projetos</option>
-                    {storage.getAllProjectNames().map(p => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
-                </div>
+                {!isDedicatedOperationSector(currentUser.sector) && (
+                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                    <select
+                      value={projectFilter}
+                      onChange={(e) => setProjectFilter(e.target.value)}
+                      className="w-full sm:w-auto px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 font-semibold focus:ring-2 focus:ring-indigo-500 outline-hidden"
+                    >
+                      <option value="todos">Todos os Projetos</option>
+                      {storage.getAllProjectNames().map(p => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
             )}
           </div>

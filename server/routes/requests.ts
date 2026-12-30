@@ -239,6 +239,9 @@ router.post('/', async (req: Request, res: Response) => {
 
     const now = new Date();
     const parsedQty = toNullableNumber(data.quantity);
+    const reqSector = data.sector || '';
+    const isDedicatedOp = reqSector === 'Samsung Pinheiros' || reqSector === 'Samsung Manaus';
+    const resolvedProject = isDedicatedOp ? reqSector : toNullableText(data.project);
     const values = [
       id,
       code,
@@ -251,8 +254,8 @@ router.post('/', async (req: Request, res: Response) => {
       data.priority || 'media',
       safeRequesterId,
       data.requesterName || '',
-      data.sector || '',
-      toNullableText(data.project),
+      reqSector,
+      resolvedProject,
       toNullableDateStr(data.createdAt) || now,
       data.managerApprovalStatus || 'pendente',
       toNullableDateStr(data.managerApprovedAt),

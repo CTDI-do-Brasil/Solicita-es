@@ -67,9 +67,12 @@ router.post('/', async (req: Request, res: Response) => {
 
     const id = typeof data.id === 'string' && data.id.trim() ? data.id.trim() : `user-${Date.now()}`;
     const now = new Date();
-    const allowedProjects = data.allowedProjects !== undefined
-      ? (Array.isArray(data.allowedProjects) ? JSON.stringify(data.allowedProjects) : String(data.allowedProjects))
-      : JSON.stringify(['Manutenção/Engenharia']);
+    const isDedicatedOp = sector === 'Samsung Pinheiros' || sector === 'Samsung Manaus';
+    const allowedProjects = isDedicatedOp
+      ? JSON.stringify([sector])
+      : data.allowedProjects !== undefined
+        ? (Array.isArray(data.allowedProjects) ? JSON.stringify(data.allowedProjects) : String(data.allowedProjects))
+        : JSON.stringify(['Manutenção/Engenharia']);
 
     const rawPassword = typeof data.password === 'string' && data.password.trim().length >= 4
       ? data.password.trim()
@@ -210,12 +213,17 @@ router.put('/:id', async (req: Request, res: Response) => {
       }
     }
 
-    const allowedProjects = data.allowedProjects !== undefined
-      ? (Array.isArray(data.allowedProjects) ? JSON.stringify(data.allowedProjects) : String(data.allowedProjects))
-      : null;
-
     const nextRole = isMaster ? (data.role || null) : null;
     const nextSector = isMaster ? (data.sector || null) : null;
+    const effectiveSector = nextSector || targetUser.sector;
+    const isDedicatedOp =
+      effectiveSector === 'Samsung Pinheiros' || effectiveSector === 'Samsung Manaus';
+
+    const allowedProjects = isDedicatedOp
+      ? JSON.stringify([effectiveSector])
+      : data.allowedProjects !== undefined
+        ? (Array.isArray(data.allowedProjects) ? JSON.stringify(data.allowedProjects) : String(data.allowedProjects))
+        : null;
     const isApprover = isMaster
       ? (data.isApprover !== undefined
           ? (data.role === 'aprovador' ? true : Boolean(data.isApprover))

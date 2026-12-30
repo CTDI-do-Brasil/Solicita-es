@@ -1,4 +1,4 @@
-import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType, ProjectItem, ProjectColorKey, DEFAULT_PROJECTS, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, APPROVAL_CHAIN, ApproverAbsenceConfig, ApproverStepState, ProductQuote, RequestItem, InvoiceAttachment } from './types';
+import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, isDedicatedOperationSector, ProjectType, ProjectItem, ProjectColorKey, DEFAULT_PROJECTS, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, APPROVAL_CHAIN, ApproverAbsenceConfig, ApproverStepState, ProductQuote, RequestItem, InvoiceAttachment } from './types';
 import { INITIAL_USERS, INITIAL_REQUESTS, MASTER_USER, DEMO_USERS, DEMO_REQUESTS } from './mockData';
 import { api } from './services/api';
 import { isLocalEnvironment, hasFirstActiveApproverDecided, syncProjectColorRegistry, pickAutoProjectColor } from './utils';
@@ -202,7 +202,12 @@ export const INITIAL_VERSIONS: AppVersionRelease[] = [
   }
 ];
 
-export function normalizeAllowedProjects(raw: any, role?: string): ProjectType[] {
+export function normalizeAllowedProjects(raw: any, role?: string, sector?: string): ProjectType[] {
+  // Operações dedicadas (Samsung Pinheiros / Samsung Manaus) ficam travadas na própria operação
+  if (sector && isDedicatedOperationSector(sector)) {
+    return [sector];
+  }
+
   if (Array.isArray(raw)) {
     const valid = raw.filter(Boolean).map(p => String(p).trim()) as ProjectType[];
     if (valid.length > 0) return valid;
@@ -546,7 +551,7 @@ export const storage = {
           const demoUsers = DEMO_USERS.map(u => ({
             ...u,
             password: u.password || '123456',
-            allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role)
+            allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role, u.sector)
           }));
           localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(demoUsers));
           return demoUsers;
@@ -566,7 +571,7 @@ export const storage = {
             delete u.password;
             needsSave = true;
           }
-          const normalized = normalizeAllowedProjects(u.allowedProjects, u.role);
+          const normalized = normalizeAllowedProjects(u.allowedProjects, u.role, u.sector);
           if (JSON.stringify(normalized) !== JSON.stringify(u.allowedProjects)) {
             u.allowedProjects = normalized;
             needsSave = true;
@@ -586,7 +591,7 @@ export const storage = {
       const { password: _omitted, ...safeUser } = u;
       return {
         ...safeUser,
-        allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role),
+        allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role, u.sector),
       };
     });
     try {
@@ -601,7 +606,7 @@ export const storage = {
         const { password: _omitted, ...safeUser } = u;
         return {
           ...safeUser,
-          allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role),
+          allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role, u.sector),
         };
       });
       localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(normalizedUsers));
@@ -762,8 +767,11 @@ export const storage = {
         ? 'Solicitação enviada diretamente a Compras por aprovador.'
         : 'Solicitação do setor de TI enviada diretamente a Compras.';
 
+    const resolvedProject = isDedicatedOperationSector(data.sector) ? data.sector : data.project;
+
     const newRequest: PurchaseRequest = {
       ...data,
+      project: resolvedProject,
       id: `req-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       code,
       createdAt: new Date().toISOString(),
@@ -829,8 +837,10 @@ export const storage = {
         : 'Solicitação do setor de TI enviada diretamente a Compras.';
 
     const now = new Date().toISOString();
+    const resolvedProject = isDedicatedOperationSector(data.sector) ? data.sector : data.project;
     const provisionalRequest: PurchaseRequest = {
       ...data,
+      project: resolvedProject,
       id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       code: provisionalCode,
       createdAt: now,
@@ -1758,15 +1768,16 @@ export const storage = {
     allowedProjects?: ProjectType[];
   }): User {
     const allUsers = this.getUsers();
+    const targetSector = manager?.sector || 'Produção';
     const newUser: User = {
       id: `user-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       name: userData.name,
       email: userData.email,
       role: 'colaborador',
-      sector: manager?.sector || 'Produção', // Strictly within the manager's sector
+      sector: targetSector, // Strictly within the manager's sector
       position: userData.position || 'Colaborador do Setor',
       password: userData.password?.trim() || '123456',
-      allowedProjects: normalizeAllowedProjects(userData.allowedProjects, 'colaborador'),
+      allowedProjects: normalizeAllowedProjects(userData.allowedProjects, 'colaborador', targetSector),
       createdAt: new Date().toISOString(),
     };
 
@@ -1810,7 +1821,7 @@ export const storage = {
       sector: data.sector,
       position: data.position || 'Colaborador',
       password: data.password?.trim() || '123456',
-      allowedProjects: normalizeAllowedProjects(data.allowedProjects, data.role),
+      allowedProjects: normalizeAllowedProjects(data.allowedProjects, data.role, data.sector),
       isApprover,
       approverLevel: isApprover && data.approverLevel ? data.approverLevel : undefined,
       createdAt: new Date().toISOString(),
@@ -1829,10 +1840,14 @@ export const storage = {
 
     const updatedData = { ...data };
     const nextRole = updatedData.role || allUsers[index].role;
-    if (updatedData.allowedProjects !== undefined) {
+    const nextSector = updatedData.sector || allUsers[index].sector;
+    if (isDedicatedOperationSector(nextSector)) {
+      updatedData.allowedProjects = [nextSector];
+    } else if (updatedData.allowedProjects !== undefined) {
       updatedData.allowedProjects = normalizeAllowedProjects(
         updatedData.allowedProjects,
-        nextRole
+        nextRole,
+        nextSector
       );
     }
     if (nextRole === 'aprovador') {
@@ -2488,7 +2503,7 @@ export const storage = {
       unit: builtItems.length === 1 ? builtItems[0].unit : 'itens',
       priority: sample.priority,
       linkUrl: builtItems[0]?.linkUrl || '',
-      project: sample.project,
+      project: isDedicatedOperationSector(sector) ? sector : sample.project,
       items: builtItems,
       requesterId: `user-colab-${sector.toLowerCase()}-test`,
       requesterName: sample.requester,
@@ -2751,7 +2766,7 @@ export const storage = {
     const targetUsers = (isLocal ? DEMO_USERS : INITIAL_USERS).map(u => ({
       ...u,
       password: u.password || '123456',
-      allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role)
+      allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role, u.sector)
     }));
     const targetRequests = isLocal ? DEMO_REQUESTS : INITIAL_REQUESTS;
     try {
@@ -2860,7 +2875,7 @@ export const storage = {
           const { password: _omitted, ...safeUser } = u;
           return {
             ...safeUser,
-            allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role),
+            allowedProjects: normalizeAllowedProjects(u.allowedProjects, u.role, u.sector),
           };
         });
         const currentUsersRaw = localStorage.getItem(USERS_STORAGE_KEY);

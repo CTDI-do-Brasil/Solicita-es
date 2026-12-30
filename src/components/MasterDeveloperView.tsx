@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { User, PurchaseRequest, SectorType, UserRole, ALL_SECTORS, ProjectType, ProjectItem, ProjectColorKey, ApproverName, APPROVAL_CHAIN } from '../types';
+import { User, PurchaseRequest, SectorType, UserRole, ALL_SECTORS, MAIN_DEPARTMENTS, DEDICATED_OPERATION_SECTORS, isDedicatedOperationSector, ProjectType, ProjectItem, ProjectColorKey, ApproverName, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
 import { 
   formatCurrency, 
@@ -380,7 +380,8 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
       return;
     }
 
-    const requiresProjects = formRole === 'colaborador';
+    const isDedicatedOp = isDedicatedOperationSector(formSector);
+    const requiresProjects = formRole === 'colaborador' && !isDedicatedOp;
     if (requiresProjects && formProjects.length === 0) {
       setUserFormError('Selecione pelo menos um projeto para o solicitante.');
       return;
@@ -395,7 +396,11 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
       return;
     }
 
-    const resolvedProjects = requiresProjects ? formProjects : [...activeProjectNames];
+    const resolvedProjects = isDedicatedOp
+      ? [formSector]
+      : requiresProjects
+        ? formProjects
+        : [...activeProjectNames];
     const resolvedIsApprover = formRole === 'aprovador' ? true : formIsApprover;
     const resolvedApproverLevel: ApproverName | undefined =
       resolvedIsApprover && formApproverLevel ? formApproverLevel : undefined;
@@ -583,19 +588,19 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               {users.length}
             </span>
             <span className="text-[11px] text-slate-400">
-              Distribuídos em 10 setores
+              Distribuídos em {ALL_SECTORS.length} setores/operações
             </span>
           </div>
 
           <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700/80">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-              Setores Cadastrados
+              Setores & Operações
             </span>
             <span className="text-2xl font-black text-white mt-0.5 block">
-              10
+              {ALL_SECTORS.length}
             </span>
             <span className="text-[11px] text-slate-400">
-              9 áreas + Setor de Compras
+              {MAIN_DEPARTMENTS.length} áreas + {DEDICATED_OPERATION_SECTORS.length} Samsung + Compras
             </span>
           </div>
 
@@ -2141,7 +2146,14 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                 />
               </div>
 
-              {formRole === 'colaborador' ? (
+              {isDedicatedOperationSector(formSector) ? (
+                <div className="p-2.5 bg-sky-50 border border-sky-200 rounded-lg text-[11px] text-sky-900 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0" />
+                  <span>
+                    Operação dedicada: este usuário ficará vinculado automaticamente a <strong>{formSector}</strong>.
+                  </span>
+                </div>
+              ) : formRole === 'colaborador' ? (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
                     Projetos Autorizados para Compra <span className="text-rose-500">*</span>

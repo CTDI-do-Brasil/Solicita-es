@@ -433,6 +433,26 @@ export function getSectorColor(sector: SectorType): {
         border: 'border-purple-200',
         accent: '#9333ea',
       };
+    case 'Samsung Pinheiros':
+      return {
+        badge: 'bg-sky-100 text-sky-900 border-sky-300',
+        tag: 'bg-sky-600',
+        dot: 'bg-sky-600',
+        bg: 'bg-sky-100',
+        text: 'text-sky-900',
+        border: 'border-sky-300',
+        accent: '#0284c7',
+      };
+    case 'Samsung Manaus':
+      return {
+        badge: 'bg-teal-100 text-teal-900 border-teal-300',
+        tag: 'bg-teal-600',
+        dot: 'bg-teal-600',
+        bg: 'bg-teal-100',
+        text: 'text-teal-900',
+        border: 'border-teal-300',
+        accent: '#0d9488',
+      };
     default:
       return {
         badge: 'bg-slate-100 text-slate-800 border-slate-200',
@@ -686,6 +706,10 @@ export function getProjectColor(project?: ProjectType | string): {
     case 'Manutenção':
     case 'Engenharia':
       return getProjectColorByKey('emerald');
+    case 'Samsung Pinheiros':
+      return getProjectColorByKey('sky');
+    case 'Samsung Manaus':
+      return getProjectColorByKey('teal');
     default: {
       // Cor consistente gerada automaticamente pelo nome para projetos customizados
       let hash = 0;

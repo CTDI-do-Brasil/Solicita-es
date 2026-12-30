@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, UserRole, SectorType, ALL_SECTORS, ProjectType, ApproverName, APPROVAL_CHAIN } from '../types';
+import { User, UserRole, SectorType, ALL_SECTORS, isDedicatedOperationSector, ProjectType, ApproverName, APPROVAL_CHAIN } from '../types';
 import { storage } from '../storage';
 import { api } from '../services/api';
 import { getSectorColor, getProjectColor } from '../utils';
@@ -133,8 +133,9 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
   }, []);
 
   const activeSector: SectorType = isMaster ? selectedSector : managerSector;
+  const isDedicatedOp = isDedicatedOperationSector(activeSector);
   const effectiveRole: UserRole = isMaster ? selectedRole : 'colaborador';
-  const requiresProjects = effectiveRole === 'colaborador';
+  const requiresProjects = effectiveRole === 'colaborador' && !isDedicatedOp;
 
   const users = isMaster && listScope === 'todos'
     ? allUsers.filter(Boolean)
@@ -221,7 +222,11 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
           sector: selectedSector,
           position: defaultPosition,
           password: chosenPassword,
-          allowedProjects: requiresProjects ? selectedProjects : [...activeProjects],
+          allowedProjects: isDedicatedOp
+            ? [activeSector]
+            : requiresProjects
+              ? selectedProjects
+              : [...activeProjects],
           isApprover: resolvedIsApprover,
           approverLevel: resolvedIsApprover && approverLevel ? approverLevel : undefined,
         });
@@ -231,7 +236,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
           email: email.trim().toLowerCase(),
           position: 'Solicitante',
           password: chosenPassword,
-          allowedProjects: selectedProjects,
+          allowedProjects: isDedicatedOp ? [activeSector] : selectedProjects,
         });
       }
 
@@ -663,8 +668,15 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
               </div>
             </div>
 
-            {/* Project Selection (only for Solicitante / Colaborador) */}
-            {requiresProjects ? (
+            {/* Project Selection (only for Solicitante / Colaborador outside dedicated Samsung operations) */}
+            {isDedicatedOp ? (
+              <div className="p-2.5 bg-sky-50/80 border border-sky-200 rounded-xl text-[11px] text-sky-900 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0" />
+                <span>
+                  Operação dedicada: usuários de <strong>{activeSector}</strong> ficam vinculados automaticamente a <strong>{activeSector}</strong> (sem sub-departamentos).
+                </span>
+              </div>
+            ) : requiresProjects ? (
               <div className="pt-1 border-t border-slate-200">
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
@@ -910,7 +922,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                           </button>
                         )}
 
-                        {u.role === 'colaborador' && (
+                        {u.role === 'colaborador' && !isDedicatedOperationSector(u.sector) && (
                           <button
                             type="button"
                             onClick={() => handleOpenEditProjects(u)}

@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { User, PurchaseRequest, RequestItem, ProjectType } from '../types';
+import { User, PurchaseRequest, RequestItem, ProjectType, isDedicatedOperationSector } from '../types';
 import { storage, canSendDirectToPurchasing } from '../storage';
+import { getProjectColor } from '../utils';
 import { 
   X, 
   Send, 
@@ -11,7 +12,8 @@ import {
   Trash2, 
   Package,
   FolderKanban,
-  Sparkles
+  Sparkles,
+  Lock
 } from 'lucide-react';
 
 interface RequestModalProps {
@@ -46,7 +48,12 @@ export const RequestModal: React.FC<RequestModalProps> = ({
     return () => window.removeEventListener('storage-projects-updated', refresh);
   }, []);
 
+  const isDedicatedOp = isDedicatedOperationSector(currentUser.sector);
+
   const availableProjects: ProjectType[] = useMemo(() => {
+    if (isDedicatedOp) {
+      return [currentUser.sector];
+    }
     if (currentUser.role === 'colaborador') {
       if (Array.isArray(currentUser.allowedProjects) && currentUser.allowedProjects.length > 0) {
         const activeAllowed = currentUser.allowedProjects.filter(p => activeProjects.includes(p));
@@ -56,9 +63,12 @@ export const RequestModal: React.FC<RequestModalProps> = ({
       return [activeProjects.includes('Manutenção/Engenharia') ? 'Manutenção/Engenharia' : activeProjects[0] || 'Manutenção/Engenharia'];
     }
     return activeProjects;
-  }, [currentUser, activeProjects]);
+  }, [currentUser, activeProjects, isDedicatedOp]);
 
   const [project, setProject] = useState<ProjectType>(() => {
+    if (isDedicatedOperationSector(currentUser.sector)) {
+      return currentUser.sector;
+    }
     if (currentUser.role === 'colaborador') {
       if (Array.isArray(currentUser.allowedProjects) && currentUser.allowedProjects.length > 0) {
         const initialActive = storage.getActiveProjectNames();
@@ -207,7 +217,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
           requesterId: actingUser.id,
           requesterName: actingUser.name,
           sector: currentUser.sector,
-          project,
+          project: isDedicatedOp ? currentUser.sector : project,
         },
         actingUser
       );
@@ -332,22 +342,38 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                   <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
-                  <select
-                    id="request-item-project"
-                    required
-                    value={project}
-                    onChange={(e) => setProject(e.target.value as ProjectType)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden bg-white font-bold"
-                  >
-                    {availableProjects.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                  {isDedicatedOp ? (
+                    <div
+                      id="request-item-project"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-slate-100/90 flex items-center justify-between gap-2 select-none"
+                    >
+                      <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${getProjectColor(currentUser.sector).badge}`}>
+                        {currentUser.sector}
+                      </span>
+                      <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </div>
+                  ) : (
+                    <select
+                      id="request-item-project"
+                      required
+                      value={project}
+                      onChange={(e) => setProject(e.target.value as ProjectType)}
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden bg-white font-bold"
+                    >
+                      {availableProjects.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 <p className="text-[11px] text-slate-500 mt-1">
-                  {currentUser.role === 'colaborador' ? (
+                  {isDedicatedOp ? (
+                    <span className="text-sky-800 font-medium">
+                      Operação dedicada: vinculada automaticamente a {currentUser.sector}.
+                    </span>
+                  ) : currentUser.role === 'colaborador' ? (
                     availableProjects.length === 1 ? (
                       <span className="text-indigo-700 font-medium">Vinculado exclusivamente ao projeto {availableProjects[0]}.</span>
                     ) : (

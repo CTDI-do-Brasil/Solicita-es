@@ -4,6 +4,7 @@ import {
   PurchaseRequest,
   SectorType,
   ALL_SECTORS,
+  isDedicatedOperationSector,
   ApproverName,
   APPROVAL_CHAIN,
 } from './types';
@@ -384,6 +385,9 @@ export default function App() {
     const activeProjects = storage.getActiveProjectNames();
 
     if (masterViewMode === 'setor') {
+      const sectorAllowedProjects = isDedicatedOperationSector(simulatedSector)
+        ? [simulatedSector]
+        : [...activeProjects];
       if (simulatedSectorRole === 'colaborador') {
         return {
           ...currentUser,
@@ -392,7 +396,7 @@ export default function App() {
           role: 'colaborador',
           sector: simulatedSector,
           position: `Solicitante Simulado • ${simulatedSector}`,
-          allowedProjects: [...activeProjects],
+          allowedProjects: sectorAllowedProjects,
         };
       }
       return {
@@ -400,7 +404,7 @@ export default function App() {
         role: 'gestor',
         sector: simulatedSector,
         position: `Gestor Simulado • ${simulatedSector}`,
-        allowedProjects: [...activeProjects],
+        allowedProjects: sectorAllowedProjects,
       };
     }
 

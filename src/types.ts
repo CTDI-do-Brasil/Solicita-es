@@ -10,9 +10,11 @@ export type SectorType =
   | 'Administrativo'
   | 'Compras'
   | 'Diretor'
-  | 'Diretoria';
+  | 'Diretoria'
+  | 'Samsung Pinheiros'
+  | 'Samsung Manaus';
 
-export const ALL_SECTORS: SectorType[] = [
+export const MAIN_DEPARTMENTS: SectorType[] = [
   'Produção',
   'Fiscal',
   'Financeiro',
@@ -24,6 +26,21 @@ export const ALL_SECTORS: SectorType[] = [
   'Administrativo',
   'Diretor'
 ];
+
+export const DEDICATED_OPERATION_SECTORS: SectorType[] = [
+  'Samsung Pinheiros',
+  'Samsung Manaus'
+];
+
+export const ALL_SECTORS: SectorType[] = [
+  ...MAIN_DEPARTMENTS,
+  ...DEDICATED_OPERATION_SECTORS
+];
+
+export function isDedicatedOperationSector(sector?: string | null): boolean {
+  if (!sector) return false;
+  return DEDICATED_OPERATION_SECTORS.includes(sector as SectorType);
+}
 
 export type ProjectColorKey =
   | 'sky'

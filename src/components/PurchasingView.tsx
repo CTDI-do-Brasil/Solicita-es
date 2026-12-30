@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { User, PurchaseRequest, SectorType, ALL_SECTORS, ProjectType } from '../types';
+import { User, PurchaseRequest, SectorType, MAIN_DEPARTMENTS, DEDICATED_OPERATION_SECTORS, isDedicatedOperationSector, ProjectType } from '../types';
 import { storage } from '../storage';
 import { 
   formatCurrency, 
@@ -46,7 +46,8 @@ import {
   Lock,
   ShoppingCart,
   PackageCheck,
-  PackageOpen
+  PackageOpen,
+  MapPin
 } from 'lucide-react';
 import { VersionControlPanel } from './VersionControlPanel';
 
@@ -598,6 +599,28 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
           </div>
 
           {/* CARD 2: Departamentos (expansível ao clicar) */}
+          {(() => {
+            const isMainDeptSelected =
+              selectedSector !== 'Todos' && !isDedicatedOperationSector(selectedSector);
+            const tabSourceList =
+              activeTab === 'faturados'
+                ? historyRequests
+                : activeTab === 'compras_realizadas'
+                  ? purchasedRequests
+                  : activeTab === 'cotacao'
+                    ? waitingQuoteRequests
+                    : activeTab === 'aprovadores'
+                      ? allRequests.filter(r => isRequestInApproval(r))
+                      : activeTab === 'liberadas'
+                        ? releasedRequests
+                        : activeTab === 'atrasadas'
+                          ? delayedRequests
+                          : activeTab === 'pedidos_atrasados'
+                            ? delayedOrders
+                            : activeRequests;
+
+            return (
+              <>
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
             
             {/* Panel Header (clicável para expandir/recolher) */}
@@ -619,15 +642,15 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                       Departamentos
                     </h2>
                     <p className="text-[10px] text-slate-500 truncate">
-                      {selectedSector === 'Todos'
-                        ? `${ALL_SECTORS.length} áreas disponíveis`
+                      {!isMainDeptSelected
+                        ? `${MAIN_DEPARTMENTS.length} áreas disponíveis`
                         : `Filtrado: ${selectedSector}`}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {selectedSector !== 'Todos' && (
+                  {isMainDeptSelected && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-900 font-bold max-w-24 truncate">
                       {selectedSector}
                     </span>
@@ -638,7 +661,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 </div>
               </button>
 
-              {selectedSector !== 'Todos' && (
+              {isMainDeptSelected && (
                 <button
                   type="button"
                   onClick={() => {
@@ -677,43 +700,13 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
                   selectedSector === 'Todos' ? 'bg-slate-800 text-amber-300' : 'bg-slate-100 text-slate-600'
                 }`}>
-                  {activeTab === 'faturados'
-                    ? historyRequests.length
-                    : activeTab === 'compras_realizadas'
-                      ? purchasedRequests.length
-                      : activeTab === 'cotacao'
-                        ? waitingQuoteRequests.length
-                        : activeTab === 'aprovadores'
-                          ? approversCount
-                          : activeTab === 'liberadas'
-                            ? releasedRequests.length
-                            : activeTab === 'atrasadas'
-                              ? delayedRequests.length
-                              : activeTab === 'pedidos_atrasados'
-                                ? delayedOrders.length
-                                : activeRequests.length}
+                  {tabSourceList.length}
                 </span>
               </button>
 
               {/* Sector Buttons */}
               <div className="pt-1.5 space-y-1 border-t border-slate-100">
-                {ALL_SECTORS.map((sec) => {
-                  const tabSourceList =
-                    activeTab === 'faturados'
-                      ? historyRequests
-                      : activeTab === 'compras_realizadas'
-                        ? purchasedRequests
-                        : activeTab === 'cotacao'
-                          ? waitingQuoteRequests
-                          : activeTab === 'aprovadores'
-                            ? allRequests.filter(r => isRequestInApproval(r))
-                            : activeTab === 'liberadas'
-                              ? releasedRequests
-                              : activeTab === 'atrasadas'
-                                ? delayedRequests
-                                : activeTab === 'pedidos_atrasados'
-                                  ? delayedOrders
-                                  : activeRequests;
+                {MAIN_DEPARTMENTS.map((sec) => {
                   const count = tabSourceList.filter(r => r.sector === sec).length;
                   const sectorColor = getSectorColor(sec);
                   const isSelected = selectedSector === sec;
@@ -751,7 +744,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               </div>
 
               {/* Selected Sector Context Card */}
-              {selectedSector !== 'Todos' ? (
+              {isMainDeptSelected ? (
                 <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                   <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
                     <span className="truncate">Departamento: {selectedSector}</span>
@@ -784,7 +777,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 </div>
               ) : (
                 <div className="mt-4 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>{ALL_SECTORS.length} departamentos monitorados</span>
+                  <span>{MAIN_DEPARTMENTS.length} departamentos monitorados</span>
                   <span className="font-mono font-bold text-slate-700">{formatCurrency(totalGlobalSpent)}</span>
                 </div>
               )}
@@ -792,6 +785,106 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
             </div>
             )}
           </div>
+
+          {/* OPERAÇÕES DEDICADAS (sem sub-departamentos): Samsung Pinheiros & Samsung Manaus */}
+          {DEDICATED_OPERATION_SECTORS.map((opSector) => {
+            const opCount = tabSourceList.filter(r => r.sector === opSector).length;
+            const opColor = getSectorColor(opSector);
+            const isSelected = selectedSector === opSector;
+            const isPinheiros = opSector === 'Samsung Pinheiros';
+
+            return (
+              <div
+                key={opSector}
+                className={`rounded-2xl border p-4 shadow-xs transition-all ${
+                  isSelected
+                    ? isPinheiros
+                      ? 'bg-sky-50/70 border-sky-300 ring-2 ring-sky-500'
+                      : 'bg-teal-50/70 border-teal-300 ring-2 ring-teal-500'
+                    : 'bg-white border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedSector(prev => (prev === opSector ? 'Todos' : opSector));
+                      setSectorsMenuOpen(false);
+                    }}
+                    className="flex-1 flex items-center justify-between gap-2 text-left rounded-xl p-1 -m-1 hover:bg-slate-50/80 transition-colors cursor-pointer min-w-0"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-7 h-7 rounded-lg text-white flex items-center justify-center shadow-xs shrink-0 ${opColor.tag}`}
+                      >
+                        <MapPin className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider truncate">
+                          {opSector}
+                        </h2>
+                        <p className="text-[10px] text-slate-500 truncate">
+                          {isSelected ? 'Filtro ativo' : 'Operação dedicada'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                        isSelected
+                          ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
+                          : opCount > 0
+                            ? `${opColor.badge} border`
+                            : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {opCount}
+                    </span>
+                  </button>
+
+                  {isSelected && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSector('Todos')}
+                      className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/80 transition-colors cursor-pointer shrink-0"
+                      title={`Limpar filtro de ${opSector}`}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {isSelected && (
+                  <div className="mt-3 pt-3 border-t border-slate-200/80 space-y-2">
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-white p-2 rounded-lg border border-slate-200">
+                        <span className="text-[10px] text-slate-500 block">Em Aberto</span>
+                        <span className="text-sm font-bold text-slate-900">{selectedSectorActiveRequests.length}</span>
+                      </div>
+                      <div className="bg-white p-2 rounded-lg border border-slate-200">
+                        <span className="text-[10px] text-slate-500 block">Comprados</span>
+                        <span className="text-sm font-bold text-emerald-700">{selectedSectorPurchasedOrHistoryRequests.length}</span>
+                      </div>
+                    </div>
+                    <div className="bg-white p-2 rounded-lg border border-slate-200 flex items-center justify-between">
+                      <span className="text-[10px] text-slate-500">Total Gasto (Histórico)</span>
+                      <span className="text-xs font-bold text-emerald-700">{formatCurrency(selectedSectorTotalSpent)}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSector('Todos')}
+                      className="w-full text-center py-1 text-[11px] text-slate-700 hover:text-slate-950 font-semibold hover:bg-white rounded-md transition-colors cursor-pointer"
+                    >
+                      Limpar filtro
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+              </>
+            );
+          })()}
         </aside>
 
         {/* MAIN WORKSPACE COLUMN */}
