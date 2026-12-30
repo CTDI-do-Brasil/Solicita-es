@@ -65,7 +65,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
 }) => {
   const isManagerOrMaster = currentUser.role === 'gestor' || currentUser.role === 'master';
   const [selectedSector, setSelectedSector] = useState<SectorType | 'Todos'>('Todos');
-  const [mobileSectorMenuOpen, setMobileSectorMenuOpen] = useState(false);
+  const [sectorsMenuOpen, setSectorsMenuOpen] = useState(false);
   const [mobileNavMenuOpen, setMobileNavMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'geral' | 'cotacao' | 'aprovadores' | 'liberadas' | 'compras_realizadas' | 'atrasadas' | 'pedidos_atrasados' | 'faturados' | 'dashboard' | 'versoes'>('geral');
   const [searchQuery, setSearchQuery] = useState('');
@@ -597,58 +597,74 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
             </nav>
           </div>
 
-          {/* CARD 2: Filtrar por Área */}
+          {/* CARD 2: Departamentos (expansível ao clicar) */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
             
-            {/* Panel Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-slate-900 text-amber-400 flex items-center justify-center shadow-xs">
-                  <Building2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Filtrar por Área
-                  </h2>
-                  <p className="text-[10px] text-slate-500">
-                    {ALL_SECTORS.length} setores corporativos
-                  </p>
-                </div>
-              </div>
-
-              {/* Mobile toggle button */}
+            {/* Panel Header (clicável para expandir/recolher) */}
+            <div className={`flex items-center justify-between gap-2 ${sectorsMenuOpen ? 'pb-3 border-b border-slate-100' : ''}`}>
               <button
                 type="button"
-                onClick={() => setMobileSectorMenuOpen(!mobileSectorMenuOpen)}
-                className="lg:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-100"
-                aria-label="Alternar menu de setores"
+                id="purchasing-departments-toggle"
+                onClick={() => setSectorsMenuOpen(prev => !prev)}
+                aria-expanded={sectorsMenuOpen}
+                aria-label="Expandir ou recolher departamentos"
+                className="flex-1 flex items-center justify-between gap-2 text-left rounded-xl p-1 -m-1 hover:bg-slate-50 transition-colors cursor-pointer min-w-0"
               >
-                {mobileSectorMenuOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-slate-900 text-amber-400 flex items-center justify-center shadow-xs shrink-0">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider truncate">
+                      Departamentos
+                    </h2>
+                    <p className="text-[10px] text-slate-500 truncate">
+                      {selectedSector === 'Todos'
+                        ? `${ALL_SECTORS.length} áreas disponíveis`
+                        : `Filtrado: ${selectedSector}`}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {selectedSector !== 'Todos' && (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-900 font-bold max-w-24 truncate">
+                      {selectedSector}
+                    </span>
+                  )}
+                  <span className="p-1 rounded-lg text-slate-500">
+                    {sectorsMenuOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </span>
+                </div>
               </button>
 
-              {/* Reset link for desktop */}
               {selectedSector !== 'Todos' && (
                 <button
-                  onClick={() => setSelectedSector('Todos')}
-                  className="hidden lg:inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-700 hover:text-cyan-900 transition-colors"
-                  title="Ver todos os setores"
+                  type="button"
+                  onClick={() => {
+                    setSelectedSector('Todos');
+                    setSectorsMenuOpen(false);
+                  }}
+                  className="p-1.5 rounded-lg text-cyan-700 hover:text-cyan-900 hover:bg-cyan-50 transition-colors cursor-pointer shrink-0"
+                  title="Limpar filtro de departamento"
                 >
-                  <X className="w-3 h-3" />
-                  <span>Limpar</span>
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
 
-            {/* List of Sectors */}
-            <div className={`mt-3 space-y-1 ${mobileSectorMenuOpen ? 'block' : 'hidden lg:block'}`}>
+            {/* List of Departments (exibido ao expandir) */}
+            {sectorsMenuOpen && (
+            <div className="mt-3 space-y-1">
               
-              {/* Option: Todos os Setores */}
+              {/* Option: Todos os Departamentos */}
               <button
+                type="button"
                 onClick={() => {
                   setSelectedSector('Todos');
-                  setMobileSectorMenuOpen(false);
+                  setSectorsMenuOpen(false);
                 }}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                   selectedSector === 'Todos'
                     ? 'bg-slate-900 text-white shadow-xs font-bold'
                     : 'text-slate-700 hover:bg-slate-100'
@@ -656,7 +672,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               >
                 <div className="flex items-center gap-2.5">
                   <Layers className={`w-4 h-4 ${selectedSector === 'Todos' ? 'text-amber-400' : 'text-slate-400'}`} />
-                  <span>Todos os Setores</span>
+                  <span>Todos os Departamentos</span>
                 </div>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
                   selectedSector === 'Todos' ? 'bg-slate-800 text-amber-300' : 'bg-slate-100 text-slate-600'
@@ -704,12 +720,13 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
 
                   return (
                     <button
+                      type="button"
                       key={sec}
                       onClick={() => {
                         setSelectedSector(sec);
-                        setMobileSectorMenuOpen(false);
+                        setSectorsMenuOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all border ${
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all border cursor-pointer ${
                         isSelected
                           ? `${sectorColor.badge} ring-2 ring-cyan-600 font-bold shadow-xs`
                           : 'border-transparent text-slate-700 hover:bg-slate-50 hover:border-slate-200'
@@ -737,7 +754,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               {selectedSector !== 'Todos' ? (
                 <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                   <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
-                    <span className="truncate">Setor: {selectedSector}</span>
+                    <span className="truncate">Departamento: {selectedSector}</span>
                     <span className="text-[10px] text-cyan-800 font-mono">Filtro Ativo</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
@@ -755,20 +772,25 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                     <span className="text-xs font-bold text-emerald-700">{formatCurrency(selectedSectorTotalSpent)}</span>
                   </div>
                   <button
-                    onClick={() => setSelectedSector('Todos')}
-                    className="w-full text-center py-1 text-[11px] text-cyan-700 hover:text-cyan-900 font-semibold hover:bg-white rounded-md transition-colors"
+                    type="button"
+                    onClick={() => {
+                      setSelectedSector('Todos');
+                      setSectorsMenuOpen(false);
+                    }}
+                    className="w-full text-center py-1 text-[11px] text-cyan-700 hover:text-cyan-900 font-semibold hover:bg-white rounded-md transition-colors cursor-pointer"
                   >
-                    Exibir Todos os Setores
+                    Exibir Todos os Departamentos
                   </button>
                 </div>
               ) : (
                 <div className="mt-4 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>{ALL_SECTORS.length} setores monitorados</span>
+                  <span>{ALL_SECTORS.length} departamentos monitorados</span>
                   <span className="font-mono font-bold text-slate-700">{formatCurrency(totalGlobalSpent)}</span>
                 </div>
               )}
 
             </div>
+            )}
           </div>
         </aside>
 
