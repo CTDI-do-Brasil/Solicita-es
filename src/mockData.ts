@@ -122,14 +122,14 @@ export const DEMO_USERS: User[] = [
     createdAt: '2026-01-12T08:00:00Z',
   },
 
-  // Alçada Executiva de Aprovadores (Geral: Fernando -> Eduardo -> Luiz | Samsung Pinheiros: Gestor Fábio -> Compras -> Sérgio -> Eduardo Reis -> Luiz Boreli)
+  // Alçada Executiva de Aprovadores (Geral: Fernando -> Eduardo -> Luiz | CSP Pinheiros: Gestor Fábio -> Compras -> Sérgio -> Eduardo Reis -> Luiz Boreli)
   {
     id: 'user-gestor-pinheiros',
-    name: 'Fábio (Samsung Pinheiros)',
+    name: 'Fábio (CSP Pinheiros)',
     email: 'fabio.pinheiros@empresa.com',
     role: 'gestor',
-    sector: 'Samsung Pinheiros',
-    position: 'Gestor da Operação Samsung Pinheiros',
+    sector: 'CSP Pinheiros',
+    position: 'Gestor da Operação CSP Pinheiros',
     createdAt: '2026-01-02T08:00:00Z',
   },
   {
@@ -145,11 +145,11 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'user-aprovador-sergio',
-    name: 'Sérgio (Samsung Pinheiros)',
+    name: 'Sérgio (CSP Pinheiros)',
     email: 'sergio.pinheiros@empresa.com',
     role: 'aprovador',
-    sector: 'Samsung Pinheiros',
-    position: '1º Aprovador - Operação Samsung Pinheiros',
+    sector: 'CSP Pinheiros',
+    position: '1º Aprovador - Operação CSP Pinheiros',
     approverLevel: 'Sergio',
     isApprover: true,
     createdAt: '2026-01-02T08:00:00Z',
@@ -160,7 +160,7 @@ export const DEMO_USERS: User[] = [
     email: 'eduardo.aprovador@empresa.com',
     role: 'aprovador',
     sector: 'Financeiro',
-    position: '2º Aprovador (Geral e Samsung Pinheiros) - Diretor Financeiro',
+    position: '2º Aprovador (Geral e CSP Pinheiros) - Diretor Financeiro',
     approverLevel: 'Eduardo',
     isApprover: true,
     createdAt: '2026-01-02T08:00:00Z',
@@ -171,7 +171,7 @@ export const DEMO_USERS: User[] = [
     email: 'luiz.aprovador@empresa.com',
     role: 'aprovador',
     sector: 'Administrativo',
-    position: '3º Aprovador (Geral e Samsung Pinheiros) - Diretor Executivo (CEO)',
+    position: '3º Aprovador (Geral e CSP Pinheiros) - Diretor Executivo (CEO)',
     approverLevel: 'Luiz',
     isApprover: true,
     createdAt: '2026-01-02T08:00:00Z',

@@ -7,7 +7,7 @@ router.use(requireAuth);
 
 const VALID_APPROVERS = ['Fernando', 'Sergio', 'Eduardo', 'Luiz'] as const;
 const DEFAULT_CHAIN: ApproverName[] = ['Fernando', 'Eduardo', 'Luiz'];
-const SAMSUNG_PINHEIROS_CHAIN: ApproverName[] = ['Sergio', 'Eduardo', 'Luiz'];
+const CSP_PINHEIROS_CHAIN: ApproverName[] = ['Sergio', 'Eduardo', 'Luiz'];
 type ApproverName = (typeof VALID_APPROVERS)[number];
 
 interface ApproverAbsenceInfo {
@@ -84,7 +84,7 @@ router.put('/', requireRoles('master'), async (req: Request, res: Response) => {
     }
 
     const activeDefaultCount = DEFAULT_CHAIN.filter(name => !nextConfig[name].absent).length;
-    const activePinheirosCount = SAMSUNG_PINHEIROS_CHAIN.filter(name => !nextConfig[name].absent).length;
+    const activePinheirosCount = CSP_PINHEIROS_CHAIN.filter(name => !nextConfig[name].absent).length;
     if (activeDefaultCount === 0 || activePinheirosCount === 0) {
       return res.status(400).json({
         error: 'Pelo menos 1 aprovador deve permanecer ativo em cada esteira de aprovação.',

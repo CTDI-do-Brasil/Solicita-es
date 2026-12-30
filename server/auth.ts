@@ -67,7 +67,7 @@ export function parseAllowedProjectsSafe(val: unknown, role?: string): string[] 
   return ['Manutenção/Engenharia'];
 }
 
-const DEDICATED_OPERATION_SECTORS = new Set(['Samsung Pinheiros', 'Samsung Manaus']);
+const DEDICATED_OPERATION_SECTORS = new Set(['CSP Pinheiros', 'CSP Manaus']);
 
 export function mapSafeUserRow(row: any): AuthUser {
   const isDedicated = typeof row.sector === 'string' && DEDICATED_OPERATION_SECTORS.has(row.sector);

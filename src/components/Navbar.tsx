@@ -103,7 +103,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const pendingCountInSimulatedSector = pendingBySector[simulatedSector] || 0;
 
-  // Pendências na alçada executiva de aprovadores (Geral + Samsung Pinheiros)
+  // Pendências na alçada executiva de aprovadores (Geral + CSP Pinheiros)
   const pendingByApprover = useMemo(() => {
     const map: Record<ApproverName, number> = {
       Fernando: 0,

@@ -50,20 +50,20 @@ const DEFAULT_APPROVER_META: Record<
   },
   Sergio: {
     name: 'Sérgio (Simulado)',
-    sector: 'Samsung Pinheiros',
-    position: '1º Aprovador - Operação Samsung Pinheiros',
+    sector: 'CSP Pinheiros',
+    position: '1º Aprovador - Operação CSP Pinheiros',
     email: 'sergio.simulado@nexus.dev',
   },
   Eduardo: {
     name: 'Eduardo Reis (Simulado)',
     sector: 'Financeiro',
-    position: '2º Aprovador (Geral e Samsung Pinheiros)',
+    position: '2º Aprovador (Geral e CSP Pinheiros)',
     email: 'eduardo.simulado@nexus.dev',
   },
   Luiz: {
     name: 'Luiz Boreli (Simulado)',
     sector: 'Administrativo',
-    position: '3º Aprovador (Geral e Samsung Pinheiros)',
+    position: '3º Aprovador (Geral e CSP Pinheiros)',
     email: 'luiz.simulado@nexus.dev',
   },
 };
@@ -238,7 +238,7 @@ export default function App() {
               }
             }
 
-            // 2B. Chegou na vez do aprovador executivo logado (Geral ou Samsung Pinheiros)
+            // 2B. Chegou na vez do aprovador executivo logado (Geral ou CSP Pinheiros)
             const myApproverRole = getApproverFromUser(currentUser);
             if (
               myApproverRole &&
@@ -248,7 +248,7 @@ export default function App() {
             ) {
               const myApproverLabel = getApproverDisplayName(
                 myApproverRole,
-                req.sector === 'Samsung Pinheiros'
+                req.sector === 'CSP Pinheiros'
               );
               const title = `🛡️ Aprovação Pendente (${myApproverLabel}): ${req.code}`;
               const body = `${req.title} (${req.sector}) aguarda sua aprovação na Área Aprovadores.`;
@@ -831,7 +831,7 @@ export default function App() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-300 mt-0.5">
-                        Alterne entre a Visão Geral Master ou entre na tela de cada diretor (Geral: Fernando ➔ Eduardo ➔ Luiz • Samsung Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli).
+                        Alterne entre a Visão Geral Master ou entre na tela de cada diretor (Geral: Fernando ➔ Eduardo ➔ Luiz • CSP Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli).
                       </p>
                     </div>
                   </div>

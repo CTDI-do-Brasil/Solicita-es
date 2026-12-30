@@ -67,7 +67,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
   const isManagerOrMaster = currentUser.role === 'gestor' || currentUser.role === 'master';
   const [selectedSector, setSelectedSector] = useState<SectorType | 'Todos'>('Todos');
   const [sectorsMenuOpen, setSectorsMenuOpen] = useState(false);
-  const [openSamsungMenu, setOpenSamsungMenu] = useState<SectorType | null>(null);
+  const [openDedicatedOpMenu, setOpenDedicatedOpMenu] = useState<SectorType | null>(null);
   const [mobileNavMenuOpen, setMobileNavMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'geral' | 'cotacao' | 'aprovadores' | 'liberadas' | 'compras_realizadas' | 'atrasadas' | 'pedidos_atrasados' | 'faturados' | 'dashboard' | 'versoes'>('geral');
   const [searchQuery, setSearchQuery] = useState('');
@@ -342,7 +342,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                   if (isDedicatedOperationSector(selectedSector)) {
                     setSelectedSector('Todos');
                   }
-                  setOpenSamsungMenu(null);
+                  setOpenDedicatedOpMenu(null);
                   setActiveTab(tab);
                   setMobileNavMenuOpen(false);
                 };
@@ -672,7 +672,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 type="button"
                 onClick={() => {
                   setSelectedSector('Todos');
-                  setOpenSamsungMenu(null);
+                  setOpenDedicatedOpMenu(null);
                   setSectorsMenuOpen(false);
                 }}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
@@ -705,7 +705,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                       key={sec}
                       onClick={() => {
                         setSelectedSector(sec);
-                        setOpenSamsungMenu(null);
+                        setOpenDedicatedOpMenu(null);
                         setSectorsMenuOpen(false);
                       }}
                       className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all border cursor-pointer ${
@@ -775,7 +775,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
             )}
           </div>
 
-          {/* OPERAÇÕES DEDICADAS (com menu completo próprio): Samsung Pinheiros & Samsung Manaus */}
+          {/* OPERAÇÕES DEDICADAS (com menu completo próprio): CSP Pinheiros & CSP Manaus */}
           {DEDICATED_OPERATION_SECTORS.map((opSector) => {
             const opActiveCount = activeRequests.filter(r => r.sector === opSector).length;
             const opWaitingQuoteCount = waitingQuoteRequests.filter(r => r.sector === opSector).length;
@@ -791,14 +791,14 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
 
             const opColor = getSectorColor(opSector);
             const isSelected = selectedSector === opSector;
-            const isExpanded = openSamsungMenu === opSector || isSelected;
-            const isPinheiros = opSector === 'Samsung Pinheiros';
+            const isExpanded = openDedicatedOpMenu === opSector || isSelected;
+            const isPinheiros = opSector === 'CSP Pinheiros';
 
             const selectOpTab = (
               tab: 'geral' | 'cotacao' | 'aprovadores' | 'liberadas' | 'compras_realizadas' | 'atrasadas' | 'pedidos_atrasados' | 'faturados' | 'dashboard'
             ) => {
               setSelectedSector(opSector);
-              setOpenSamsungMenu(opSector);
+              setOpenDedicatedOpMenu(opSector);
               setSectorsMenuOpen(false);
               setActiveTab(tab);
               setMobileNavMenuOpen(false);
@@ -821,12 +821,12 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                     type="button"
                     onClick={() => {
                       if (isExpanded) {
-                        setOpenSamsungMenu(null);
+                        setOpenDedicatedOpMenu(null);
                         if (isSelected) {
                           setSelectedSector('Todos');
                         }
                       } else {
-                        setOpenSamsungMenu(opSector);
+                        setOpenDedicatedOpMenu(opSector);
                         setSelectedSector(opSector);
                         setSectorsMenuOpen(false);
                         if (activeTab === 'versoes') {
@@ -876,7 +876,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                       type="button"
                       onClick={() => {
                         setSelectedSector('Todos');
-                        setOpenSamsungMenu(null);
+                        setOpenDedicatedOpMenu(null);
                       }}
                       className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/80 transition-colors cursor-pointer shrink-0"
                       title={`Limpar filtro de ${opSector}`}
@@ -1102,7 +1102,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                           type="button"
                           onClick={() => {
                             setSelectedSector('Todos');
-                            setOpenSamsungMenu(null);
+                            setOpenDedicatedOpMenu(null);
                           }}
                           className="w-full text-center py-1 text-[11px] text-slate-700 hover:text-slate-950 font-semibold hover:bg-white rounded-lg transition-colors cursor-pointer"
                         >
@@ -1160,7 +1160,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                   type="button"
                   onClick={() => {
                     setSelectedSector('Todos');
-                    setOpenSamsungMenu(null);
+                    setOpenDedicatedOpMenu(null);
                   }}
                   className="ml-1 text-cyan-700 hover:text-cyan-950 transition-colors"
                   title="Limpar filtro de área"

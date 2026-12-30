@@ -130,7 +130,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
   const currentApproverRole: ApproverName | null = detectedApprover;
 
   // Filter requests that have been created or sent to approvers
-  // Escopo por esteira: cada aprovador visualiza apenas pedidos cuja esteira inclui sua etapa (Eduardo, Luiz e Master veem Geral + Samsung Pinheiros)
+  // Escopo por esteira: cada aprovador visualiza apenas pedidos cuja esteira inclui sua etapa (Eduardo, Luiz e Master veem Geral + CSP Pinheiros)
   const approverPipelineRequests = useMemo(() => {
     return allRequests.filter(r => {
       if (!(Boolean(r.approvals) || r.purchaseStatus === 'em_aprovacao')) return false;
@@ -366,7 +366,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     const notes = actionNotes[req.id] || '';
     const success = storage.approveByApprover(req.id, approverToUse, currentUser, notes);
     if (success) {
-      const displayName = getApproverDisplayName(approverToUse, req.sector === 'Samsung Pinheiros');
+      const displayName = getApproverDisplayName(approverToUse, req.sector === 'CSP Pinheiros');
       setActionSuccessMsg(`Pedido ${req.code} aprovado com sucesso por ${displayName}!`);
       setActionNotes(prev => ({ ...prev, [req.id]: '' }));
       setTimeout(() => setActionSuccessMsg(''), 4000);
@@ -389,7 +389,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
       : currentApproverRole || reqChain[0] || 'Fernando';
     const success = storage.rejectByApprover(rejectionModalReq.id, approverToUse, currentUser, rejectionReason.trim());
     if (success) {
-      const displayName = getApproverDisplayName(approverToUse, rejectionModalReq.sector === 'Samsung Pinheiros');
+      const displayName = getApproverDisplayName(approverToUse, rejectionModalReq.sector === 'CSP Pinheiros');
       setActionSuccessMsg(`Pedido ${rejectionModalReq.code} reprovado por ${displayName}. O setor de compras foi notificado.`);
       setRejectionModalReq(null);
       setRejectionReason('');
@@ -1404,7 +1404,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
 
             // Or if Master can approve on behalf of current approver
             const reqChain = getApprovalChainForRequest(req);
-            const isPinheirosReq = req.sector === 'Samsung Pinheiros';
+            const isPinheirosReq = req.sector === 'CSP Pinheiros';
             const canApprove = isUserTurn || (isMaster && req.purchaseStatus === 'em_aprovacao');
             const approverToAct: ApproverName =
               isUserTurn && currentApproverRole
@@ -1611,7 +1611,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       req.purchaseStatus === 'reprovado_aprovadores' ||
                       req.purchaseStatus === 'cancelado';
 
-                    // Regra de alçada: o 1º aprovador ativo (Fernando no padrão, Sérgio em Samsung Pinheiros)
+                    // Regra de alçada: o 1º aprovador ativo (Fernando no padrão, Sérgio em CSP Pinheiros)
                     // vê todas as cotações e escolhe a melhor opção; após aprovar, os próximos veem apenas a escolhida.
                     const firstActiveApproverRaw = getFirstActiveApproverName(approvals, req.sector);
                     const firstActiveApprover = getApproverDisplayName(firstActiveApproverRaw, isPinheirosReq);
@@ -1946,7 +1946,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                     );
                   })()}
 
-                  {/* SEQUENTIAL APPROVAL PIPELINE (DYNAMIC: PADRÃO 3 ETAPAS OU SAMSUNG PINHEIROS 4 ETAPAS) */}
+                  {/* SEQUENTIAL APPROVAL PIPELINE (DYNAMIC: PADRÃO 3 ETAPAS OU CSP PINHEIROS 4 ETAPAS) */}
                   <div className="pt-3 border-t border-slate-100">
                     <div className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center justify-between gap-2 flex-wrap">
                       <span className="flex items-center gap-1.5">
@@ -1955,7 +1955,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       </span>
                       {isPinheirosReq && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 normal-case">
-                          Esteira Samsung Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli
+                          Esteira CSP Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli
                         </span>
                       )}
                     </div>

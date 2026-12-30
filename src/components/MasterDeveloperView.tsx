@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { User, PurchaseRequest, SectorType, UserRole, ALL_SECTORS, MAIN_DEPARTMENTS, DEDICATED_OPERATION_SECTORS, isDedicatedOperationSector, ProjectType, ProjectItem, ProjectColorKey, ApproverName, APPROVAL_CHAIN, SAMSUNG_PINHEIROS_APPROVAL_CHAIN, ALL_APPROVERS } from '../types';
+import { User, PurchaseRequest, SectorType, UserRole, ALL_SECTORS, MAIN_DEPARTMENTS, DEDICATED_OPERATION_SECTORS, isDedicatedOperationSector, ProjectType, ProjectItem, ProjectColorKey, ApproverName, APPROVAL_CHAIN, CSP_PINHEIROS_APPROVAL_CHAIN, ALL_APPROVERS } from '../types';
 import { storage } from '../storage';
 import { 
   formatCurrency, 
@@ -141,7 +141,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   }, [approverAbsence]);
 
   const activePinheirosChain = useMemo(() => {
-    return SAMSUNG_PINHEIROS_APPROVAL_CHAIN.filter(name => !approverAbsence[name]?.absent);
+    return CSP_PINHEIROS_APPROVAL_CHAIN.filter(name => !approverAbsence[name]?.absent);
   }, [approverAbsence]);
 
   const handleToggleApproverAbsence = (approverName: ApproverName) => {
@@ -607,7 +607,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               {ALL_SECTORS.length}
             </span>
             <span className="text-[11px] text-slate-400">
-              {MAIN_DEPARTMENTS.length} áreas + {DEDICATED_OPERATION_SECTORS.length} Samsung + Compras
+              {MAIN_DEPARTMENTS.length} áreas + {DEDICATED_OPERATION_SECTORS.length} CSP + Compras
             </span>
           </div>
 
@@ -761,12 +761,12 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                     {activeApproversChain.map(n => getApproverDisplayName(n)).join(' ➔ ')} ➔ Compras
                   </strong>
                   <span className="mx-2 text-purple-400">•</span>
-                  Samsung Pinheiros:{' '}
+                  CSP Pinheiros:{' '}
                   <strong>
                     {activePinheirosChain.map(n => getApproverDisplayName(n, true)).join(' ➔ ')} ➔ Compras
                   </strong>
                   {(activeApproversChain.length < APPROVAL_CHAIN.length ||
-                    activePinheirosChain.length < SAMSUNG_PINHEIROS_APPROVAL_CHAIN.length) && (
+                    activePinheirosChain.length < CSP_PINHEIROS_APPROVAL_CHAIN.length) && (
                     <span className="ml-2 text-amber-300 font-semibold">
                       (Modo Ausência Ativo)
                     </span>
@@ -795,7 +795,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Marque um aprovador como ausente para que a esteira pule sua etapa automaticamente (Padrão: Fernando ➔ Eduardo ➔ Luiz • Samsung Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli).
+                  Marque um aprovador como ausente para que a esteira pule sua etapa automaticamente (Padrão: Fernando ➔ Eduardo ➔ Luiz • CSP Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli).
                 </p>
               </div>
               <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg shrink-0">
@@ -827,7 +827,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                 const isLastActiveInDefault =
                   !isAbsent && APPROVAL_CHAIN.includes(apName) && activeApproversChain.length <= 1;
                 const isLastActiveInPinheiros =
-                  !isAbsent && SAMSUNG_PINHEIROS_APPROVAL_CHAIN.includes(apName) && activePinheirosChain.length <= 1;
+                  !isAbsent && CSP_PINHEIROS_APPROVAL_CHAIN.includes(apName) && activePinheirosChain.length <= 1;
                 const isLastActive = isLastActiveInDefault || isLastActiveInPinheiros;
                 const pendingCount = allRequests.filter(
                   r => r.purchaseStatus === 'em_aprovacao' && r.approvals?.currentApprover === apName
@@ -849,7 +849,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                         </div>
                         <div className="text-[10px] text-purple-700 font-semibold mt-0.5">
                           {apName === 'Fernando' && '1º Geral'}
-                          {apName === 'Sergio' && '1º Samsung Pinheiros'}
+                          {apName === 'Sergio' && '1º CSP Pinheiros'}
                           {apName === 'Eduardo' && '2º Geral & Pinheiros'}
                           {apName === 'Luiz' && '3º Geral & Pinheiros'}
                         </div>

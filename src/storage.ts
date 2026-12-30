@@ -1,4 +1,4 @@
-import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, isDedicatedOperationSector, ProjectType, ProjectItem, ProjectColorKey, DEFAULT_PROJECTS, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, APPROVAL_CHAIN, SAMSUNG_PINHEIROS_APPROVAL_CHAIN, ALL_APPROVERS, getApprovalChainForSector, ApproverAbsenceConfig, ApproverStepState, ProductQuote, RequestItem, InvoiceAttachment } from './types';
+import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, isDedicatedOperationSector, ProjectType, ProjectItem, ProjectColorKey, DEFAULT_PROJECTS, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, APPROVAL_CHAIN, CSP_PINHEIROS_APPROVAL_CHAIN, ALL_APPROVERS, getApprovalChainForSector, ApproverAbsenceConfig, ApproverStepState, ProductQuote, RequestItem, InvoiceAttachment } from './types';
 import { INITIAL_USERS, INITIAL_REQUESTS, MASTER_USER, DEMO_USERS, DEMO_REQUESTS } from './mockData';
 import { api } from './services/api';
 import { isLocalEnvironment, hasFirstActiveApproverDecided, syncProjectColorRegistry, pickAutoProjectColor, getApprovalChainForRequest, getApproverStepKey, getApproverDisplayName, getApproverStepState } from './utils';
@@ -224,7 +224,7 @@ export const INITIAL_VERSIONS: AppVersionRelease[] = [
 ];
 
 export function normalizeAllowedProjects(raw: any, role?: string, sector?: string): ProjectType[] {
-  // Operações dedicadas (Samsung Pinheiros / Samsung Manaus) ficam travadas na própria operação
+  // Operações dedicadas (CSP Pinheiros / CSP Manaus) ficam travadas na própria operação
   if (sector && isDedicatedOperationSector(sector)) {
     return [sector];
   }
@@ -1032,7 +1032,7 @@ export const storage = {
       } else if (candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
         const curLabel = getApproverDisplayName(
           candidateApprovals.currentApprover,
-          all[index].sector === 'Samsung Pinheiros'
+          all[index].sector === 'CSP Pinheiros'
         );
         candidateApprovals.history = [
           ...(candidateApprovals.history || []),
@@ -1138,7 +1138,7 @@ export const storage = {
       } else if (candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
         const curLabel = getApproverDisplayName(
           candidateApprovals.currentApprover,
-          all[index].sector === 'Samsung Pinheiros'
+          all[index].sector === 'CSP Pinheiros'
         );
         candidateApprovals.history = [
           ...(candidateApprovals.history || []),
@@ -1446,7 +1446,7 @@ export const storage = {
     if (!completed && nextApprovals.currentApprover !== 'concluido' && nextApprovals.currentApprover !== 'reprovado') {
       const curLabel = getApproverDisplayName(
         nextApprovals.currentApprover,
-        req.sector === 'Samsung Pinheiros'
+        req.sector === 'CSP Pinheiros'
       );
       nextApprovals.history = [
         ...(nextApprovals.history || []),
@@ -1511,7 +1511,7 @@ export const storage = {
 
     const stepNumber = approverIdx + 1;
     const isFinalStep = approverIdx === chain.length - 1;
-    const isPinheiros = req.sector === 'Samsung Pinheiros';
+    const isPinheiros = req.sector === 'CSP Pinheiros';
     const displayName = getApproverDisplayName(approverName, isPinheiros);
     const stepKey = getApproverStepKey(approverName);
 
@@ -1623,7 +1623,7 @@ export const storage = {
     };
 
     const activeDefaultCount = APPROVAL_CHAIN.filter(name => !nextConfig[name].absent).length;
-    const activePinheirosCount = SAMSUNG_PINHEIROS_APPROVAL_CHAIN.filter(name => !nextConfig[name].absent).length;
+    const activePinheirosCount = CSP_PINHEIROS_APPROVAL_CHAIN.filter(name => !nextConfig[name].absent).length;
     if (activeDefaultCount === 0 || activePinheirosCount === 0) {
       return {
         ok: false,
@@ -2676,7 +2676,7 @@ export const storage = {
       ? targetApprover
       : chain[0];
     const targetIdx = chain.indexOf(effectiveTarget);
-    const isPinheiros = req.sector === 'Samsung Pinheiros';
+    const isPinheiros = req.sector === 'CSP Pinheiros';
 
     const { approvals } = buildFreshApprovalsObject(req.sector, buyerName, now, []);
     approvals.currentApprover = effectiveTarget;
@@ -2745,11 +2745,11 @@ export const storage = {
   ): PurchaseRequest {
     const all = this.getAllRequests();
     const isPinheirosOnlyApprover = targetApprover === 'Sergio';
-    const standardSectors = ALL_SECTORS.filter(s => s !== 'Samsung Pinheiros');
+    const standardSectors = ALL_SECTORS.filter(s => s !== 'CSP Pinheiros');
     const chosenSector: SectorType =
       sector ||
       (isPinheirosOnlyApprover
-        ? 'Samsung Pinheiros'
+        ? 'CSP Pinheiros'
         : targetApprover === 'Fernando'
           ? standardSectors[all.length % standardSectors.length] || 'Financeiro'
           : ALL_SECTORS[all.length % ALL_SECTORS.length] || 'Financeiro');

@@ -1,4 +1,4 @@
-import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, ProjectColorKey, ProjectItem, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, SAMSUNG_PINHEIROS_APPROVAL_CHAIN, ALL_APPROVERS, getApprovalChainForSector, isValidApproverName, PurchaseApprovals, ApproverStepState } from './types';
+import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, ProjectColorKey, ProjectItem, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, CSP_PINHEIROS_APPROVAL_CHAIN, ALL_APPROVERS, getApprovalChainForSector, isValidApproverName, PurchaseApprovals, ApproverStepState } from './types';
 
 export function formatCurrency(value?: number | null): string {
   if (value === undefined || value === null || typeof value !== 'number' || !Number.isFinite(value)) {
@@ -214,7 +214,7 @@ export function getLatestRequestStatusInfo(req: PurchaseRequest): {
   if (req.purchaseStatus === 'em_aprovacao') {
     const cur = req.approvals?.currentApprover;
     if (isValidApproverName(cur)) {
-      const displayCur = getApproverDisplayName(cur, req.sector === 'Samsung Pinheiros');
+      const displayCur = getApproverDisplayName(cur, req.sector === 'CSP Pinheiros');
       return {
         label: `Aguardando aprovação - ${displayCur}`,
         badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
@@ -434,7 +434,7 @@ export function getSectorColor(sector: SectorType): {
         border: 'border-purple-200',
         accent: '#9333ea',
       };
-    case 'Samsung Pinheiros':
+    case 'CSP Pinheiros':
       return {
         badge: 'bg-sky-100 text-sky-900 border-sky-300',
         tag: 'bg-sky-600',
@@ -444,7 +444,7 @@ export function getSectorColor(sector: SectorType): {
         border: 'border-sky-300',
         accent: '#0284c7',
       };
-    case 'Samsung Manaus':
+    case 'CSP Manaus':
       return {
         badge: 'bg-teal-100 text-teal-900 border-teal-300',
         tag: 'bg-teal-600',
@@ -707,9 +707,9 @@ export function getProjectColor(project?: ProjectType | string): {
     case 'Manutenção':
     case 'Engenharia':
       return getProjectColorByKey('emerald');
-    case 'Samsung Pinheiros':
+    case 'CSP Pinheiros':
       return getProjectColorByKey('sky');
-    case 'Samsung Manaus':
+    case 'CSP Manaus':
       return getProjectColorByKey('teal');
     default: {
       // Cor consistente gerada automaticamente pelo nome para projetos customizados
@@ -1082,11 +1082,11 @@ export function getApproverRoleLabel(approver: ApproverName): string {
     case 'Fernando':
       return '1º Aprovador • Geral (Fernando)';
     case 'Sergio':
-      return '1º Aprovador • Samsung Pinheiros (Sérgio)';
+      return '1º Aprovador • CSP Pinheiros (Sérgio)';
     case 'Eduardo':
-      return '2º Aprovador • Eduardo Reis (Geral e Samsung Pinheiros)';
+      return '2º Aprovador • Eduardo Reis (Geral e CSP Pinheiros)';
     case 'Luiz':
-      return '3º Aprovador • Luiz Boreli (Geral e Samsung Pinheiros)';
+      return '3º Aprovador • Luiz Boreli (Geral e CSP Pinheiros)';
     default:
       return approver;
   }
@@ -1117,11 +1117,11 @@ export function getApprovalChainForRequest(request?: {
     if (validChain.length > 0) return validChain;
   }
   if (
-    request?.sector === 'Samsung Pinheiros' ||
+    request?.sector === 'CSP Pinheiros' ||
     request?.approvals?.sergio !== undefined ||
     request?.approvals?.currentApprover === 'Sergio'
   ) {
-    return SAMSUNG_PINHEIROS_APPROVAL_CHAIN;
+    return CSP_PINHEIROS_APPROVAL_CHAIN;
   }
   return getApprovalChainForSector(request?.sector);
 }
@@ -1179,7 +1179,7 @@ export function isApprovalChainCompleted(
 
 /**
  * Retorna true somente quando o primeiro aprovador ativo (não pulado) já tiver aprovado.
- * Padrão: Fernando (ou Eduardo se Fernando ausente). Samsung Pinheiros: Sérgio (ou Eduardo se Sérgio ausente).
+ * Padrão: Fernando (ou Eduardo se Fernando ausente). CSP Pinheiros: Sérgio (ou Eduardo se Sérgio ausente).
  */
 export function hasFirstActiveApproverDecided(
   approvals?: PurchaseApprovals,
@@ -1211,7 +1211,7 @@ export function getApprovalsSummaryText(
 ): string {
   if (!approvals) return 'Aprovado pela Alçada';
   const chain = getApprovalChainForRequest({ sector, approvals });
-  const isPinheiros = sector === 'Samsung Pinheiros' || chain === SAMSUNG_PINHEIROS_APPROVAL_CHAIN;
+  const isPinheiros = sector === 'CSP Pinheiros' || chain === CSP_PINHEIROS_APPROVAL_CHAIN;
   const approvedNames = chain
     .filter(n => getApproverStepState(approvals, n)?.status === 'aprovado')
     .map(n => getApproverDisplayName(n, isPinheiros));
@@ -1261,7 +1261,7 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
 
   const chain = getApprovalChainForRequest(request);
   const totalSteps = chain.length;
-  const isPinheiros = request.sector === 'Samsung Pinheiros' || chain === SAMSUNG_PINHEIROS_APPROVAL_CHAIN;
+  const isPinheiros = request.sector === 'CSP Pinheiros' || chain === CSP_PINHEIROS_APPROVAL_CHAIN;
 
   if (ap.currentApprover === 'reprovado' || request.purchaseStatus === 'reprovado_aprovadores') {
     return {
@@ -1432,7 +1432,7 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
     }
 
     if (isValidApproverName(ap.currentApprover)) {
-      const displayCur = getApproverDisplayName(ap.currentApprover, request.sector === 'Samsung Pinheiros');
+      const displayCur = getApproverDisplayName(ap.currentApprover, request.sector === 'CSP Pinheiros');
       return {
         isReleased: false,
         status: 'aguardando_alcada',

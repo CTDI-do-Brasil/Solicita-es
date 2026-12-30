@@ -1033,10 +1033,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                             {status === 'em_aprovacao'
                               ? `Na alçada (${getApprovalChainForRequest(request)
                                   .filter(n => !storage.getApproverAbsenceConfig()[n]?.absent)
-                                  .map(n => getApproverDisplayName(n, request.sector === 'Samsung Pinheiros'))
+                                  .map(n => getApproverDisplayName(n, request.sector === 'CSP Pinheiros'))
                                   .join(' ➔ ')})`
                               : `Ao clicar em "Enviar p/ Aprovadores" (${getApprovalChainForRequest(request)
-                                  .map(n => getApproverDisplayName(n, request.sector === 'Samsung Pinheiros'))
+                                  .map(n => getApproverDisplayName(n, request.sector === 'CSP Pinheiros'))
                                   .join(' ➔ ')})`}
                           </div>
                         </div>

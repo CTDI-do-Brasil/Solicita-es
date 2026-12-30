@@ -11,8 +11,8 @@ export type SectorType =
   | 'Compras'
   | 'Diretor'
   | 'Diretoria'
-  | 'Samsung Pinheiros'
-  | 'Samsung Manaus';
+  | 'CSP Pinheiros'
+  | 'CSP Manaus';
 
 export const MAIN_DEPARTMENTS: SectorType[] = [
   'Produção',
@@ -28,8 +28,8 @@ export const MAIN_DEPARTMENTS: SectorType[] = [
 ];
 
 export const DEDICATED_OPERATION_SECTORS: SectorType[] = [
-  'Samsung Pinheiros',
-  'Samsung Manaus'
+  'CSP Pinheiros',
+  'CSP Manaus'
 ];
 
 export const ALL_SECTORS: SectorType[] = [
@@ -85,7 +85,7 @@ export type ApproverName = 'Fernando' | 'Sergio' | 'Eduardo' | 'Luiz';
 
 export const APPROVAL_CHAIN: ApproverName[] = ['Fernando', 'Eduardo', 'Luiz'];
 
-export const SAMSUNG_PINHEIROS_APPROVAL_CHAIN: ApproverName[] = [
+export const CSP_PINHEIROS_APPROVAL_CHAIN: ApproverName[] = [
   'Sergio',
   'Eduardo',
   'Luiz',
@@ -99,8 +99,8 @@ export const ALL_APPROVERS: ApproverName[] = [
 ];
 
 export function getApprovalChainForSector(sector?: string | null): ApproverName[] {
-  if (sector === 'Samsung Pinheiros') {
-    return SAMSUNG_PINHEIROS_APPROVAL_CHAIN;
+  if (sector === 'CSP Pinheiros') {
+    return CSP_PINHEIROS_APPROVAL_CHAIN;
   }
   return APPROVAL_CHAIN;
 }

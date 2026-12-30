@@ -668,7 +668,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
               </div>
             </div>
 
-            {/* Project Selection (only for Solicitante / Colaborador outside dedicated Samsung operations) */}
+            {/* Project Selection (only for Solicitante / Colaborador outside dedicated CSP operations) */}
             {isDedicatedOp ? (
               <div className="p-2.5 bg-sky-50/80 border border-sky-200 rounded-xl text-[11px] text-sky-900 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0" />

@@ -67,7 +67,7 @@ router.post('/', async (req: Request, res: Response) => {
 
     const id = typeof data.id === 'string' && data.id.trim() ? data.id.trim() : `user-${Date.now()}`;
     const now = new Date();
-    const isDedicatedOp = sector === 'Samsung Pinheiros' || sector === 'Samsung Manaus';
+    const isDedicatedOp = sector === 'CSP Pinheiros' || sector === 'CSP Manaus';
     const allowedProjects = isDedicatedOp
       ? JSON.stringify([sector])
       : data.allowedProjects !== undefined
@@ -217,7 +217,7 @@ router.put('/:id', async (req: Request, res: Response) => {
     const nextSector = isMaster ? (data.sector || null) : null;
     const effectiveSector = nextSector || targetUser.sector;
     const isDedicatedOp =
-      effectiveSector === 'Samsung Pinheiros' || effectiveSector === 'Samsung Manaus';
+      effectiveSector === 'CSP Pinheiros' || effectiveSector === 'CSP Manaus';
 
     const allowedProjects = isDedicatedOp
       ? JSON.stringify([effectiveSector])

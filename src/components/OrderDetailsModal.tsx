@@ -129,10 +129,10 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue';
 
-  // Regra de alçada: após o 1º Aprovador ativo (Fernando no padrão, Sérgio em Samsung Pinheiros)
+  // Regra de alçada: após o 1º Aprovador ativo (Fernando no padrão, Sérgio em CSP Pinheiros)
   // escolher e aprovar o orçamento, as demais opções são ocultadas e travadas para os próximos aprovadores.
   const requestApprovalChain = getApprovalChainForRequest(request);
-  const isPinheirosRequest = request.sector === 'Samsung Pinheiros';
+  const isPinheirosRequest = request.sector === 'CSP Pinheiros';
   const firstActiveApproverName = getApproverDisplayName(
     getFirstActiveApproverName(request.approvals, request.sector),
     isPinheirosRequest
@@ -1038,7 +1038,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             )}
           </div>
 
-          {/* Executive Approver Chain Record (Dinâmico: Padrão 3 etapas ou Samsung Pinheiros 4 etapas) */}
+          {/* Executive Approver Chain Record (Dinâmico: Padrão 3 etapas ou CSP Pinheiros 4 etapas) */}
           {request.approvals && (
             <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/50 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1047,7 +1047,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   Aprovadores ({requestApprovalChain.length} etapas)
                   {isPinheirosRequest && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 normal-case">
-                      Samsung Pinheiros
+                      CSP Pinheiros
                     </span>
                   )}
                 </span>

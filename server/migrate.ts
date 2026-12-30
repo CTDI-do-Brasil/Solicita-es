@@ -137,6 +137,24 @@ export async function runAutoMigrations() {
       );
     }
 
+    // Renomear registros legados 'Samsung Pinheiros' / 'Samsung Manaus' -> 'CSP Pinheiros' / 'CSP Manaus'
+    const renameCspMigration = await pool.query(
+      "SELECT id FROM app_migrations WHERE id = 'rename_samsung_to_csp_v1'"
+    );
+    if (renameCspMigration.rows.length === 0) {
+      await pool.query(`
+        UPDATE users SET sector = 'CSP Pinheiros', allowed_projects = '["CSP Pinheiros"]' WHERE sector = 'Samsung Pinheiros';
+        UPDATE users SET sector = 'CSP Manaus', allowed_projects = '["CSP Manaus"]' WHERE sector = 'Samsung Manaus';
+        UPDATE purchase_requests SET sector = 'CSP Pinheiros' WHERE sector = 'Samsung Pinheiros';
+        UPDATE purchase_requests SET sector = 'CSP Manaus' WHERE sector = 'Samsung Manaus';
+        UPDATE purchase_requests SET project = 'CSP Pinheiros' WHERE project = 'Samsung Pinheiros';
+        UPDATE purchase_requests SET project = 'CSP Manaus' WHERE project = 'Samsung Manaus';
+      `);
+      await pool.query(
+        "INSERT INTO app_migrations (id) VALUES ('rename_samsung_to_csp_v1') ON CONFLICT (id) DO NOTHING;"
+      );
+    }
+
     // 1. Limpeza de todas as solicitações antigas/simuladas do sistema
     const clearRequestsMigration = await pool.query(
       "SELECT id FROM app_migrations WHERE id = 'clean_all_requests_v1'"
