@@ -81,9 +81,35 @@ export const ALL_PROJECTS: ProjectType[] = DEFAULT_PROJECTS.map(p => p.name);
 
 export type UserRole = 'gestor' | 'colaborador' | 'compras' | 'master' | 'aprovador';
 
-export type ApproverName = 'Fernando' | 'Eduardo' | 'Luiz';
+export type ApproverName = 'Fernando' | 'Fabio' | 'Sergio' | 'Eduardo' | 'Luiz';
 
 export const APPROVAL_CHAIN: ApproverName[] = ['Fernando', 'Eduardo', 'Luiz'];
+
+export const SAMSUNG_PINHEIROS_APPROVAL_CHAIN: ApproverName[] = [
+  'Fabio',
+  'Sergio',
+  'Eduardo',
+  'Luiz',
+];
+
+export const ALL_APPROVERS: ApproverName[] = [
+  'Fernando',
+  'Fabio',
+  'Sergio',
+  'Eduardo',
+  'Luiz',
+];
+
+export function getApprovalChainForSector(sector?: string | null): ApproverName[] {
+  if (sector === 'Samsung Pinheiros') {
+    return SAMSUNG_PINHEIROS_APPROVAL_CHAIN;
+  }
+  return APPROVAL_CHAIN;
+}
+
+export function isValidApproverName(value?: string | null): value is ApproverName {
+  return Boolean(value && ALL_APPROVERS.includes(value as ApproverName));
+}
 
 export interface ApproverStepState {
   status: 'pendente' | 'aprovado' | 'reprovado' | 'bloqueado' | 'pulado';
@@ -103,6 +129,7 @@ export type ApproverAbsenceConfig = Record<ApproverName, ApproverAbsenceInfo>;
 
 export interface PurchaseApprovals {
   currentApprover: ApproverName | 'concluido' | 'reprovado';
+  chain?: ApproverName[];
   sentToApproversAt?: string;
   sentByPurchasingUser?: string;
   history?: Array<{
@@ -112,7 +139,9 @@ export interface PurchaseApprovals {
     at: string;
     notes?: string;
   }>;
-  fernando: ApproverStepState;
+  fernando?: ApproverStepState;
+  fabio?: ApproverStepState;
+  sergio?: ApproverStepState;
   eduardo: ApproverStepState;
   luiz: ApproverStepState;
 }

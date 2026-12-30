@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { User, PurchaseRequest, PurchaseOrderStatus, ProductQuote, RequestItem, PAYMENT_METHODS, InvoiceAttachment, APPROVAL_CHAIN } from '../types';
+import { User, PurchaseRequest, PurchaseOrderStatus, ProductQuote, RequestItem, PAYMENT_METHODS, InvoiceAttachment } from '../types';
 import { storage } from '../storage';
 import { api } from '../services/api';
-import { formatCurrency, formatDate, getSectorColor, getRequestPurchaseReleaseInfo, getPurchaseStatusInfo, normalizeExternalUrl } from '../utils';
+import { formatCurrency, formatDate, getSectorColor, getRequestPurchaseReleaseInfo, getPurchaseStatusInfo, normalizeExternalUrl, isApprovalChainCompleted, getApprovalChainForRequest, getApproverDisplayName } from '../utils';
 import { 
   X, 
   ShoppingBag, 
@@ -269,10 +269,7 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
   const releaseInfo = getRequestPurchaseReleaseInfo(request);
   const isApproved =
     releaseInfo.isReleased ||
-    request.approvals?.currentApprover === 'concluido' ||
-    (request.approvals?.fernando?.status === 'aprovado' &&
-      request.approvals?.eduardo?.status === 'aprovado' &&
-      request.approvals?.luiz?.status === 'aprovado') ||
+    isApprovalChainCompleted(request.approvals, request.sector) ||
     request.purchaseStatus === 'pedido_emitido' ||
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'em_transito' ||
@@ -1034,8 +1031,13 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                           <div className="font-bold">3. Aprovação Diretoria</div>
                           <div className="text-[10px] opacity-80">
                             {status === 'em_aprovacao'
-                              ? `Na alçada (${APPROVAL_CHAIN.filter(n => !storage.getApproverAbsenceConfig()[n]?.absent).join(' ➔ ')})`
-                              : 'Ao clicar em "Enviar p/ Aprovadores"'}
+                              ? `Na alçada (${getApprovalChainForRequest(request)
+                                  .filter(n => !storage.getApproverAbsenceConfig()[n]?.absent)
+                                  .map(n => getApproverDisplayName(n, request.sector === 'Samsung Pinheiros'))
+                                  .join(' ➔ ')})`
+                              : `Ao clicar em "Enviar p/ Aprovadores" (${getApprovalChainForRequest(request)
+                                  .map(n => getApproverDisplayName(n, request.sector === 'Samsung Pinheiros'))
+                                  .join(' ➔ ')})`}
                           </div>
                         </div>
                       </div>

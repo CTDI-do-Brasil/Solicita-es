@@ -6,7 +6,7 @@ import {
   ALL_SECTORS,
   isDedicatedOperationSector,
   ApproverName,
-  APPROVAL_CHAIN,
+  ALL_APPROVERS,
 } from './types';
 import { storage } from './storage';
 import { api } from './services/api';
@@ -24,7 +24,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { DevPasswordConfirmModal, DevPasswordConfirmRequest } from './components/DevPasswordConfirmModal';
 import { AppUpdateNotifier } from './components/AppUpdateNotifier';
 import { sendDesktopNotification, playNotificationSound, pushSystemNotification } from './components/NotificationCenter';
-import { getRequestPurchaseReleaseInfo, getApproverFromUser, getSectorColor, isUserApprover, isLocalEnvironment } from './utils';
+import { getRequestPurchaseReleaseInfo, getApproverFromUser, getApproverDisplayName, getSectorColor, isUserApprover, isLocalEnvironment } from './utils';
 import {
   ShieldAlert,
   ArrowLeft,
@@ -48,16 +48,28 @@ const DEFAULT_APPROVER_META: Record<
     position: '1º Aprovador - Diretor de Suprimentos & Operações',
     email: 'fernando.simulado@nexus.dev',
   },
+  Fabio: {
+    name: 'Fábio (Simulado)',
+    sector: 'Samsung Pinheiros',
+    position: '1º Aprovador - Operação Samsung Pinheiros',
+    email: 'fabio.simulado@nexus.dev',
+  },
+  Sergio: {
+    name: 'Sérgio (Simulado)',
+    sector: 'Samsung Pinheiros',
+    position: '2º Aprovador - Operação Samsung Pinheiros',
+    email: 'sergio.simulado@nexus.dev',
+  },
   Eduardo: {
-    name: 'Eduardo Costa (Simulado)',
+    name: 'Eduardo Reis (Simulado)',
     sector: 'Financeiro',
-    position: '2º Aprovador - Diretor Financeiro & Controladoria',
+    position: '2º Aprovador Geral / 3º Samsung Pinheiros',
     email: 'eduardo.simulado@nexus.dev',
   },
   Luiz: {
-    name: 'Luiz Carlos Martins (Simulado)',
+    name: 'Luiz Boreli (Simulado)',
     sector: 'Administrativo',
-    position: '3º Aprovador - Diretor Executivo Geral (CEO)',
+    position: '3º Aprovador Geral / 4º Samsung Pinheiros',
     email: 'luiz.simulado@nexus.dev',
   },
 };
@@ -232,7 +244,7 @@ export default function App() {
               }
             }
 
-            // 2B. Chegou na vez do aprovador executivo logado (Fernando / Eduardo / Luiz)
+            // 2B. Chegou na vez do aprovador executivo logado (Geral ou Samsung Pinheiros)
             const myApproverRole = getApproverFromUser(currentUser);
             if (
               myApproverRole &&
@@ -240,7 +252,11 @@ export default function App() {
               req.approvals?.currentApprover === myApproverRole &&
               prev.approvals?.currentApprover !== myApproverRole
             ) {
-              const title = `🛡️ Aprovação Pendente (${myApproverRole}): ${req.code}`;
+              const myApproverLabel = getApproverDisplayName(
+                myApproverRole,
+                req.sector === 'Samsung Pinheiros'
+              );
+              const title = `🛡️ Aprovação Pendente (${myApproverLabel}): ${req.code}`;
               const body = `${req.title} (${req.sector}) aguarda sua aprovação na Área Aprovadores.`;
               sendDesktopNotification(title, {
                 body,
@@ -821,7 +837,7 @@ export default function App() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-300 mt-0.5">
-                        Alterne entre a Visão Geral Master ou entre na tela exata de cada diretor (1º Fernando ➔ 2º Eduardo ➔ 3º Luiz) com fila individual e gestão da equipe.
+                        Alterne entre a Visão Geral Master ou entre na tela de cada diretor (Geral: Fernando ➔ Eduardo ➔ Luiz • Samsung Pinheiros: Fábio ➔ Sérgio ➔ Eduardo Reis ➔ Luiz Boreli).
                       </p>
                     </div>
                   </div>
@@ -839,7 +855,7 @@ export default function App() {
                       >
                         Visão Geral
                       </button>
-                      {APPROVAL_CHAIN.map((ap, idx) => (
+                      {ALL_APPROVERS.map((ap) => (
                         <button
                           key={ap}
                           type="button"
@@ -850,7 +866,7 @@ export default function App() {
                               : 'text-purple-200 hover:bg-white/10'
                           }`}
                         >
-                          {idx + 1}º {ap}
+                          {getApproverDisplayName(ap, true)}
                         </button>
                       ))}
                     </div>
@@ -863,7 +879,7 @@ export default function App() {
                     >
                       <Sparkles className="w-4 h-4 text-slate-950" />
                       <span>
-                        + Gerar Pedido c/ Valores ({simulatedApprover === 'todos' ? '1º Fernando' : simulatedApprover})
+                        + Gerar Pedido c/ Valores ({simulatedApprover === 'todos' ? '1º Fernando' : getApproverDisplayName(simulatedApprover, true)})
                       </span>
                     </button>
 

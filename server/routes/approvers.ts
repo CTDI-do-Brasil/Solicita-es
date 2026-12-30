@@ -5,7 +5,9 @@ import { requireAuth, requireRoles } from '../auth';
 const router = Router();
 router.use(requireAuth);
 
-const VALID_APPROVERS = ['Fernando', 'Eduardo', 'Luiz'] as const;
+const VALID_APPROVERS = ['Fernando', 'Fabio', 'Sergio', 'Eduardo', 'Luiz'] as const;
+const DEFAULT_CHAIN: ApproverName[] = ['Fernando', 'Eduardo', 'Luiz'];
+const SAMSUNG_PINHEIROS_CHAIN: ApproverName[] = ['Fabio', 'Sergio', 'Eduardo', 'Luiz'];
 type ApproverName = (typeof VALID_APPROVERS)[number];
 
 interface ApproverAbsenceInfo {
@@ -20,6 +22,8 @@ type ApproverAbsenceConfig = Record<ApproverName, ApproverAbsenceInfo>;
 function buildDefaultConfig(): ApproverAbsenceConfig {
   return {
     Fernando: { absent: false },
+    Fabio: { absent: false },
+    Sergio: { absent: false },
     Eduardo: { absent: false },
     Luiz: { absent: false },
   };
@@ -80,10 +84,11 @@ router.put('/', requireRoles('master'), async (req: Request, res: Response) => {
       };
     }
 
-    const activeCount = VALID_APPROVERS.filter(name => !nextConfig[name].absent).length;
-    if (activeCount === 0) {
+    const activeDefaultCount = DEFAULT_CHAIN.filter(name => !nextConfig[name].absent).length;
+    const activePinheirosCount = SAMSUNG_PINHEIROS_CHAIN.filter(name => !nextConfig[name].absent).length;
+    if (activeDefaultCount === 0 || activePinheirosCount === 0) {
       return res.status(400).json({
-        error: 'Pelo menos 1 aprovador deve permanecer ativo na esteira.',
+        error: 'Pelo menos 1 aprovador deve permanecer ativo em cada esteira de aprovação.',
       });
     }
 

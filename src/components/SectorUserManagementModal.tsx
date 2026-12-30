@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { User, UserRole, SectorType, ALL_SECTORS, isDedicatedOperationSector, ProjectType, ApproverName, APPROVAL_CHAIN } from '../types';
+import { User, UserRole, SectorType, ALL_SECTORS, isDedicatedOperationSector, ProjectType, ApproverName, ALL_APPROVERS } from '../types';
 import { storage } from '../storage';
 import { api } from '../services/api';
-import { getSectorColor, getProjectColor } from '../utils';
+import { getSectorColor, getProjectColor, getApproverRoleLabel } from '../utils';
 import { 
   X, 
   UserPlus, 
@@ -600,9 +600,9 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                         className="w-full px-2.5 py-1 bg-white border border-purple-300 rounded-lg text-xs text-slate-900 font-semibold focus:ring-2 focus:ring-purple-500 outline-hidden"
                       >
                         <option value="">Automático (detectar pelo nome)</option>
-                        {APPROVAL_CHAIN.map((ap, idx) => (
+                        {ALL_APPROVERS.map((ap) => (
                           <option key={ap} value={ap}>
-                            {idx + 1}º Aprovador ({ap})
+                            {getApproverRoleLabel(ap)}
                           </option>
                         ))}
                       </select>

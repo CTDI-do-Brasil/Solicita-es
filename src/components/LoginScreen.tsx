@@ -52,13 +52,36 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
       return;
     }
 
-    if (!cleanPassword) {
+    if (!isLocal && !cleanPassword) {
       setErrorMessage('Por favor, informe a senha de acesso.');
       return;
     }
 
     setIsLoggingIn(true);
     try {
+      // Em ambiente local, permite acesso direto sem senha
+      if (isLocal && !cleanPassword) {
+        const localSource = users.length > 1 ? users : DEMO_USERS;
+        const found =
+          cleanEmail === 'dev' || cleanEmail === 'master'
+            ? masterUser
+            : localSource.find(u => u.email && u.email.toLowerCase() === cleanEmail);
+
+        if (!found) {
+          setErrorMessage('Usuário não encontrado. Utilize um e-mail cadastrado ou um dos botões de acesso rápido abaixo.');
+          return;
+        }
+
+        const demoPass = DEMO_USERS.find(u => u.email && u.email.toLowerCase() === found.email.toLowerCase())?.password || '123456';
+        const res = await api.login(found.email, demoPass);
+        if (res.ok && res.user) {
+          onLogin(res.user);
+          return;
+        }
+        onLogin(found);
+        return;
+      }
+
       const res = await api.login(cleanEmail, cleanPassword);
       if (res.ok && res.user) {
         onLogin(res.user);
@@ -68,14 +91,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
       // Fallback offline exclusivo para ambiente local de desenvolvimento sem backend ativo
       if (res.networkError && isLocal) {
         const localSource = users.length > 1 ? users : DEMO_USERS;
-        const found = localSource.find(u => u.email && u.email.toLowerCase() === cleanEmail);
-        const demoMatch = DEMO_USERS.find(u => u.email && u.email.toLowerCase() === cleanEmail);
-        const expectedLocalPass = (demoMatch?.password || '123456').trim();
-        if (found && cleanPassword === expectedLocalPass) {
+        const found =
+          cleanEmail === 'dev' || cleanEmail === 'master'
+            ? masterUser
+            : localSource.find(u => u.email && u.email.toLowerCase() === cleanEmail);
+        if (found) {
           onLogin(found);
           return;
         }
-        setErrorMessage('E-mail ou senha incorretos (modo offline local).');
+        setErrorMessage('Usuário não encontrado no modo local.');
         return;
       }
 
@@ -98,11 +122,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
         onLogin(res.user);
         return;
       }
-      if (res.networkError) {
-        onLogin(user);
-        return;
-      }
-      setErrorMessage(res.error || 'Falha no acesso rápido local. Faça login com e-mail e senha.');
+      // Em ambiente local, acessa diretamente sem exigir senha mesmo sem backend ativo
+      onLogin(user);
     } finally {
       setIsLoggingIn(false);
     }
@@ -159,29 +180,31 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
               </div>
             </div>
 
-            <div>
-              <div className="mb-1">
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                  Senha de Acesso
-                </label>
-              </div>
-              <div className="relative rounded-lg shadow-2xs">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                  <Lock className="w-4 h-4" />
+            {!isLocal && (
+              <div>
+                <div className="mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                    Senha de Acesso
+                  </label>
                 </div>
-                <input
-                  id="login-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="block w-full pl-10 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden transition-all placeholder:text-slate-400"
-                />
+                <div className="relative rounded-lg shadow-2xs">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <input
+                    id="login-password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="block w-full pl-10 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden transition-all placeholder:text-slate-400"
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Esqueceu a senha? Solicite ao gestor responsável pelo seu setor.
+                </p>
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Esqueceu a senha? Solicite ao gestor responsável pelo seu setor.
-              </p>
-            </div>
+            )}
 
             {errorMessage && (
               <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
@@ -296,10 +319,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
                     Aprovação
                   </div>
                   <p className="text-purple-200">
-                    O setor de compras estrutura o pedido e estes três aprovadores avaliam na seguinte ordem rigorosa:
-                    <strong className="text-white ml-1">Fernando (1º)</strong> ➔ 
-                    <strong className="text-white ml-1">Eduardo (2º)</strong> ➔ 
-                    <strong className="text-white ml-1">Luiz (3º)</strong>.
+                    Ordem geral:
+                    <strong className="text-white ml-1">Fernando</strong> ➔
+                    <strong className="text-white ml-1">Eduardo Reis</strong> ➔
+                    <strong className="text-white ml-1">Luiz Boreli</strong>.
+                    <br />
+                    Samsung Pinheiros:
+                    <strong className="text-white ml-1">Fábio</strong> ➔
+                    <strong className="text-white ml-1">Sérgio</strong> ➔
+                    <strong className="text-white ml-1">Eduardo Reis</strong> ➔
+                    <strong className="text-white ml-1">Luiz Boreli</strong>.
                   </p>
                 </div>
                 <div className="space-y-2">

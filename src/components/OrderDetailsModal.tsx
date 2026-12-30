@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { PurchaseRequest, User, ApproverName } from '../types';
+import { PurchaseRequest, User, ApproverName, isValidApproverName } from '../types';
 import { storage, canRegisterDeliveryReceipt } from '../storage';
 import { 
   formatCurrency, 
@@ -17,6 +17,10 @@ import {
   getRequestPurchaseReleaseInfo,
   isApprovalChainCompleted,
   hasFirstActiveApproverDecided,
+  getFirstActiveApproverName,
+  getApprovalChainForRequest,
+  getApproverStepState,
+  getApproverDisplayName,
   getApprovalsSummaryText,
   normalizeExternalUrl,
   extractFirstUrlFromText
@@ -117,7 +121,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 
   const isApproved =
     releaseInfo.isReleased ||
-    isApprovalChainCompleted(request.approvals) ||
+    isApprovalChainCompleted(request.approvals, request.sector) ||
     request.purchaseStatus === 'pedido_emitido' ||
     request.purchaseStatus === 'compra_realizada' ||
     request.purchaseStatus === 'em_transito' ||
@@ -125,9 +129,18 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue';
 
-  // Regra de alçada: após o 1º Aprovador ativo (Fernando, ou Eduardo caso Fernando esteja ausente)
+  // Regra de alçada: após o 1º Aprovador ativo (Fernando no padrão, Fábio em Samsung Pinheiros)
   // escolher e aprovar o orçamento, as demais opções são ocultadas e travadas para os próximos aprovadores.
-  const isQuoteLockedByFirstApprover = hasFirstActiveApproverDecided(request.approvals);
+  const requestApprovalChain = getApprovalChainForRequest(request);
+  const isPinheirosRequest = request.sector === 'Samsung Pinheiros';
+  const firstActiveApproverName = getApproverDisplayName(
+    getFirstActiveApproverName(request.approvals, request.sector),
+    isPinheirosRequest
+  );
+  const currentStepDisplay = isValidApproverName(currentStep)
+    ? getApproverDisplayName(currentStep, isPinheirosRequest)
+    : currentStep;
+  const isQuoteLockedByFirstApprover = hasFirstActiveApproverDecided(request.approvals, request.sector);
 
   const showOnlySelectedQuote = isApproved || isQuoteLockedByFirstApprover;
 
@@ -180,10 +193,10 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   };
 
   const resolveActiveApproverName = (): ApproverName => {
-    if (currentStep === 'Fernando' || currentStep === 'Eduardo' || currentStep === 'Luiz') {
+    if (isValidApproverName(currentStep)) {
       return currentStep;
     }
-    return detectedApprover || 'Fernando';
+    return detectedApprover || requestApprovalChain[0] || 'Fernando';
   };
 
   const handleApproverApprove = () => {
@@ -712,7 +725,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                     {isApproved
                       ? 'Orçamento Aprovado da Solicitação'
                       : isQuoteLockedByFirstApprover
-                        ? 'Orçamento Escolhido pelo 1º Aprovador (Fernando)'
+                        ? `Orçamento Escolhido pelo 1º Aprovador (${firstActiveApproverName})`
                         : 'Orçamentos & Cotações Realizadas por Compras'}
                   </span>
                   {isApproved ? (
@@ -723,7 +736,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   ) : isQuoteLockedByFirstApprover ? (
                     <p className="text-[11px] text-emerald-800 font-semibold flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      Opção já definida pelo 1º aprovador (Fernando). Demais cotações ocultadas para esta etapa.
+                      Opção já definida pelo 1º aprovador ({firstActiveApproverName}). Demais cotações ocultadas para esta etapa.
                     </p>
                   ) : canSelectQuote ? (
                     <p className="text-[11px] text-cyan-800 font-medium">
@@ -737,7 +750,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   {isApproved
                     ? 'Aprovado & Homologado'
                     : isQuoteLockedByFirstApprover
-                      ? 'Escolhido por Fernando'
+                      ? `Escolhido por ${firstActiveApproverName}`
                       : 'Transparência & Compliance'}
                 </span>
               </div>
@@ -1025,13 +1038,18 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             )}
           </div>
 
-          {/* Executive Approver Chain Record (Fernando -> Eduardo -> Luiz) */}
+          {/* Executive Approver Chain Record (Dinâmico: Padrão 3 etapas ou Samsung Pinheiros 4 etapas) */}
           {request.approvals && (
             <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/50 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-bold text-purple-950 uppercase tracking-wider flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-purple-700" />
-                  Aprovadores
+                  Aprovadores ({requestApprovalChain.length} etapas)
+                  {isPinheirosRequest && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 normal-case">
+                      Samsung Pinheiros
+                    </span>
+                  )}
                 </span>
                 <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
                   request.approvals.currentApprover === 'concluido'
@@ -1041,130 +1059,83 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                     : 'bg-amber-100 text-amber-900 border-amber-300'
                 }`}>
                   {request.approvals.currentApprover === 'concluido'
-                    ? getApprovalsSummaryText(request.approvals)
+                    ? getApprovalsSummaryText(request.approvals, request.sector)
                     : request.approvals.currentApprover === 'reprovado'
                     ? 'Reprovado na Alçada'
-                    : `Na vez de ${request.approvals.currentApprover}`}
+                    : `Na vez de ${currentStepDisplay}`}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                {/* 1. Fernando */}
-                <div className={`p-2.5 rounded-lg border ${
-                  request.approvals.fernando?.status === 'aprovado'
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                    : request.approvals.fernando?.status === 'pulado'
-                    ? 'bg-slate-100 border-slate-300 text-slate-700'
-                    : request.approvals.fernando?.status === 'reprovado'
-                    ? 'bg-rose-50 border-rose-300 text-rose-900'
-                    : request.approvals.currentApprover === 'Fernando'
-                    ? 'bg-amber-50 border-amber-300 text-amber-950 font-semibold'
-                    : 'bg-white border-slate-200 text-slate-400'
-                }`}>
-                  <div className="font-bold flex items-center justify-between gap-1">
-                    <span>1º Fernando</span>
-                    {request.approvals.fernando?.status === 'pulado' && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold uppercase">
-                        Pulado
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] mt-0.5">
-                    {request.approvals.fernando?.status === 'aprovado' && (
-                      <span className="text-emerald-800">Aprovado {request.approvals.fernando.approvedAt && `em ${formatDate(request.approvals.fernando.approvedAt)}`}</span>
-                    )}
-                    {request.approvals.fernando?.status === 'pulado' && (
-                      <span className="text-slate-600">{request.approvals.fernando.notes || 'Ausente — etapa pulada automaticamente'}</span>
-                    )}
-                    {request.approvals.fernando?.status === 'reprovado' && (
-                      <span className="text-rose-800">Reprovado: {request.approvals.fernando.notes}</span>
-                    )}
-                    {request.approvals.currentApprover === 'Fernando' && (
-                      <span className="text-amber-800">Pendente de avaliação</span>
-                    )}
-                    {request.approvals.fernando?.status === 'bloqueado' && (
-                      <span>Aguardando</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 2. Eduardo */}
-                <div className={`p-2.5 rounded-lg border ${
-                  request.approvals.eduardo?.status === 'aprovado'
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                    : request.approvals.eduardo?.status === 'pulado'
-                    ? 'bg-slate-100 border-slate-300 text-slate-700'
-                    : request.approvals.eduardo?.status === 'reprovado'
-                    ? 'bg-rose-50 border-rose-300 text-rose-900'
-                    : request.approvals.currentApprover === 'Eduardo'
-                    ? 'bg-indigo-50 border-indigo-300 text-indigo-950 font-semibold'
-                    : 'bg-white border-slate-200 text-slate-400'
-                }`}>
-                  <div className="font-bold flex items-center justify-between gap-1">
-                    <span>2º Eduardo</span>
-                    {request.approvals.eduardo?.status === 'pulado' && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold uppercase">
-                        Pulado
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] mt-0.5">
-                    {request.approvals.eduardo?.status === 'aprovado' && (
-                      <span className="text-emerald-800">Aprovado {request.approvals.eduardo.approvedAt && `em ${formatDate(request.approvals.eduardo.approvedAt)}`}</span>
-                    )}
-                    {request.approvals.eduardo?.status === 'pulado' && (
-                      <span className="text-slate-600">{request.approvals.eduardo.notes || 'Ausente — etapa pulada automaticamente'}</span>
-                    )}
-                    {request.approvals.eduardo?.status === 'reprovado' && (
-                      <span className="text-rose-800">Reprovado: {request.approvals.eduardo.notes}</span>
-                    )}
-                    {request.approvals.currentApprover === 'Eduardo' && (
-                      <span className="text-indigo-800">Pendente de avaliação</span>
-                    )}
-                    {request.approvals.eduardo?.status === 'bloqueado' && (
-                      <span>Aguardando etapa anterior</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 3. Luiz */}
-                <div className={`p-2.5 rounded-lg border ${
-                  request.approvals.luiz?.status === 'aprovado'
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                    : request.approvals.luiz?.status === 'pulado'
-                    ? 'bg-slate-100 border-slate-300 text-slate-700'
-                    : request.approvals.luiz?.status === 'reprovado'
-                    ? 'bg-rose-50 border-rose-300 text-rose-900'
-                    : request.approvals.currentApprover === 'Luiz'
+              <div className={`grid grid-cols-1 gap-2.5 text-xs ${requestApprovalChain.length === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
+                {requestApprovalChain.map((stepName, stepIdx) => {
+                  const stepState = getApproverStepState(request.approvals, stepName);
+                  const stepDisplay = getApproverDisplayName(stepName, isPinheirosRequest);
+                  const isCurrent = request.approvals?.currentApprover === stepName;
+                  const isLast = stepIdx === requestApprovalChain.length - 1;
+                  const activeBox = isLast
                     ? 'bg-purple-50 border-purple-300 text-purple-950 font-semibold'
-                    : 'bg-white border-slate-200 text-slate-400'
-                }`}>
-                  <div className="font-bold flex items-center justify-between gap-1">
-                    <span>3º Luiz</span>
-                    {request.approvals.luiz?.status === 'pulado' && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold uppercase">
-                        Pulado
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] mt-0.5">
-                    {request.approvals.luiz?.status === 'aprovado' && (
-                      <span className="text-emerald-800">Aprovado {request.approvals.luiz.approvedAt && `em ${formatDate(request.approvals.luiz.approvedAt)}`}</span>
-                    )}
-                    {request.approvals.luiz?.status === 'pulado' && (
-                      <span className="text-slate-600">{request.approvals.luiz.notes || 'Ausente — etapa pulada automaticamente'}</span>
-                    )}
-                    {request.approvals.luiz?.status === 'reprovado' && (
-                      <span className="text-rose-800">Reprovado: {request.approvals.luiz.notes}</span>
-                    )}
-                    {request.approvals.currentApprover === 'Luiz' && (
-                      <span className="text-purple-800">Pendente de aprovação final</span>
-                    )}
-                    {request.approvals.luiz?.status === 'bloqueado' && (
-                      <span>Aguardando etapa anterior</span>
-                    )}
-                  </div>
-                </div>
+                    : stepIdx === 0
+                      ? 'bg-amber-50 border-amber-300 text-amber-950 font-semibold'
+                      : stepName === 'Sergio'
+                        ? 'bg-sky-50 border-sky-300 text-sky-950 font-semibold'
+                        : 'bg-indigo-50 border-indigo-300 text-indigo-950 font-semibold';
+                  const activeText = isLast
+                    ? 'text-purple-800'
+                    : stepIdx === 0
+                      ? 'text-amber-800'
+                      : stepName === 'Sergio'
+                        ? 'text-sky-800'
+                        : 'text-indigo-800';
+
+                  return (
+                    <div
+                      key={stepName}
+                      className={`p-2.5 rounded-lg border ${
+                        stepState?.status === 'aprovado'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                          : stepState?.status === 'pulado'
+                            ? 'bg-slate-100 border-slate-300 text-slate-700'
+                            : stepState?.status === 'reprovado'
+                              ? 'bg-rose-50 border-rose-300 text-rose-900'
+                              : isCurrent
+                                ? activeBox
+                                : 'bg-white border-slate-200 text-slate-400'
+                      }`}
+                    >
+                      <div className="font-bold flex items-center justify-between gap-1">
+                        <span>{stepIdx + 1}º {stepDisplay}</span>
+                        {stepState?.status === 'pulado' && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-bold uppercase">
+                            Pulado
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] mt-0.5">
+                        {stepState?.status === 'aprovado' && (
+                          <span className="text-emerald-800">
+                            Aprovado {stepState.approvedAt && `em ${formatDate(stepState.approvedAt)}`}
+                          </span>
+                        )}
+                        {stepState?.status === 'pulado' && (
+                          <span className="text-slate-600">
+                            {stepState.notes || 'Ausente — etapa pulada automaticamente'}
+                          </span>
+                        )}
+                        {stepState?.status === 'reprovado' && (
+                          <span className="text-rose-800">Reprovado: {stepState.notes}</span>
+                        )}
+                        {isCurrent && (
+                          <span className={activeText}>
+                            {isLast ? 'Pendente de aprovação final' : 'Pendente de avaliação'}
+                          </span>
+                        )}
+                        {stepState?.status === 'bloqueado' && (
+                          <span>{stepIdx === 0 ? 'Aguardando' : 'Aguardando etapa anterior'}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1488,7 +1459,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                     setApproverNotes(e.target.value);
                     if (actionError) setActionError('');
                   }}
-                  placeholder={`Parecer de ${currentStep} (ex: Cotação homologada / Fluxo financeiro ok)...`}
+                  placeholder={`Parecer de ${currentStepDisplay} (ex: Cotação homologada / Fluxo financeiro ok)...`}
                   className="w-full px-3 py-1.5 text-xs bg-white border border-purple-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-purple-500 outline-hidden"
                 />
               </div>
@@ -1500,7 +1471,9 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                   className="flex-1 py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
-                  {currentStep === 'Luiz' ? 'Conceder Aprovação Final (100%)' : `Aprovar como ${currentStep}`}
+                  {currentStep === requestApprovalChain[requestApprovalChain.length - 1]
+                    ? 'Conceder Aprovação Final (100%)'
+                    : `Aprovar como ${currentStepDisplay}`}
                 </button>
                 <button
                   type="button"

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, ProductQuote } from '../types';
+import { User, PurchaseRequest, ApproverName, isValidApproverName, ProductQuote } from '../types';
 import { storage, canRegisterDeliveryReceipt } from '../storage';
 import {
   formatCurrency,
@@ -12,6 +12,9 @@ import {
   isApprovalChainCompleted,
   hasFirstActiveApproverDecided,
   getFirstActiveApproverName,
+  getApprovalChainForRequest,
+  getApproverStepState,
+  getApproverDisplayName,
   getApprovalsSummaryText,
   getApproverDelayInfo,
   isPurchaseCompletedForBilling,
@@ -123,13 +126,21 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestsVersion]);
 
-  // Filter requests that have been created or sent to approvers
-  const approverPipelineRequests = useMemo(() => {
-    return allRequests.filter(r => Boolean(r.approvals) || r.purchaseStatus === 'em_aprovacao');
-  }, [allRequests]);
-
   // Current approver role (from logged in user)
   const currentApproverRole: ApproverName | null = detectedApprover;
+
+  // Filter requests that have been created or sent to approvers
+  // Escopo por esteira: cada aprovador visualiza apenas pedidos cuja esteira inclui sua etapa (Eduardo, Luiz e Master veem Geral + Samsung Pinheiros)
+  const approverPipelineRequests = useMemo(() => {
+    return allRequests.filter(r => {
+      if (!(Boolean(r.approvals) || r.purchaseStatus === 'em_aprovacao')) return false;
+      if (isMaster || !currentApproverRole) {
+        return true;
+      }
+      const chain = getApprovalChainForRequest(r);
+      return chain.includes(currentApproverRole);
+    });
+  }, [allRequests, isMaster, currentApproverRole]);
 
   // Requests currently waiting for this specific approver
   const myQueueRequests = useMemo(() => {
@@ -151,10 +162,12 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     );
 
     const waitingFernando = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Fernando');
+    const waitingFabio = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Fabio');
+    const waitingSergio = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Sergio');
     const waitingEduardo = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Eduardo');
     const waitingLuiz = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Luiz');
     const fullyApproved = approverPipelineRequests.filter(
-      r => isApprovalChainCompleted(r.approvals)
+      r => isApprovalChainCompleted(r.approvals, r.sector)
     );
     const reproved = approverPipelineRequests.filter(
       r => r.purchaseStatus === 'reprovado_aprovadores' || r.approvals?.currentApprover === 'reprovado'
@@ -171,6 +184,10 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
       myQueueTotalValue,
       waitingFernandoCount: waitingFernando.length,
       waitingFernandoValue: waitingFernando.reduce((acc, r) => acc + (r.totalPrice || 0), 0),
+      waitingFabioCount: waitingFabio.length,
+      waitingFabioValue: waitingFabio.reduce((acc, r) => acc + (r.totalPrice || 0), 0),
+      waitingSergioCount: waitingSergio.length,
+      waitingSergioValue: waitingSergio.reduce((acc, r) => acc + (r.totalPrice || 0), 0),
       waitingEduardoCount: waitingEduardo.length,
       waitingEduardoValue: waitingEduardo.reduce((acc, r) => acc + (r.totalPrice || 0), 0),
       waitingLuizCount: waitingLuiz.length,
@@ -352,7 +369,8 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     const notes = actionNotes[req.id] || '';
     const success = storage.approveByApprover(req.id, approverToUse, currentUser, notes);
     if (success) {
-      setActionSuccessMsg(`Pedido ${req.code} aprovado com sucesso por ${approverToUse}!`);
+      const displayName = getApproverDisplayName(approverToUse, req.sector === 'Samsung Pinheiros');
+      setActionSuccessMsg(`Pedido ${req.code} aprovado com sucesso por ${displayName}!`);
       setActionNotes(prev => ({ ...prev, [req.id]: '' }));
       setTimeout(() => setActionSuccessMsg(''), 4000);
     }
@@ -367,10 +385,15 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
   // Handler for confirming rejection
   const handleConfirmRejection = () => {
     if (!rejectionModalReq || !rejectionReason.trim()) return;
-    const approverToUse = rejectionModalReq.approvals?.currentApprover as ApproverName || currentApproverRole || 'Fernando';
+    const reqChain = getApprovalChainForRequest(rejectionModalReq);
+    const cur = rejectionModalReq.approvals?.currentApprover;
+    const approverToUse: ApproverName = isValidApproverName(cur)
+      ? cur
+      : currentApproverRole || reqChain[0] || 'Fernando';
     const success = storage.rejectByApprover(rejectionModalReq.id, approverToUse, currentUser, rejectionReason.trim());
     if (success) {
-      setActionSuccessMsg(`Pedido ${rejectionModalReq.code} reprovado por ${approverToUse}. O setor de compras foi notificado.`);
+      const displayName = getApproverDisplayName(approverToUse, rejectionModalReq.sector === 'Samsung Pinheiros');
+      setActionSuccessMsg(`Pedido ${rejectionModalReq.code} reprovado por ${displayName}. O setor de compras foi notificado.`);
       setRejectionModalReq(null);
       setRejectionReason('');
       setTimeout(() => setActionSuccessMsg(''), 4000);
@@ -1383,8 +1406,19 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
               req.purchaseStatus === 'em_aprovacao';
 
             // Or if Master can approve on behalf of current approver
+            const reqChain = getApprovalChainForRequest(req);
+            const isPinheirosReq = req.sector === 'Samsung Pinheiros';
             const canApprove = isUserTurn || (isMaster && req.purchaseStatus === 'em_aprovacao');
-            const approverToAct = currentApproverRole || (currentStep as ApproverName) || 'Fernando';
+            const approverToAct: ApproverName =
+              isUserTurn && currentApproverRole
+                ? currentApproverRole
+                : isValidApproverName(currentStep)
+                  ? currentStep
+                  : currentApproverRole || reqChain[0] || 'Fernando';
+            const approverToActLabel = getApproverDisplayName(approverToAct, isPinheirosReq);
+            const currentStepLabel = isValidApproverName(currentStep)
+              ? getApproverDisplayName(currentStep, isPinheirosReq)
+              : currentStep;
 
             return (
               <div 
@@ -1580,10 +1614,11 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       req.purchaseStatus === 'reprovado_aprovadores' ||
                       req.purchaseStatus === 'cancelado';
 
-                    // Regra de alçada: o 1º aprovador ativo (Fernando, ou Eduardo caso Fernando esteja ausente)
+                    // Regra de alçada: o 1º aprovador ativo (Fernando no padrão, Fábio em Samsung Pinheiros)
                     // vê todas as cotações e escolhe a melhor opção; após aprovar, os próximos veem apenas a escolhida.
-                    const firstActiveApprover = getFirstActiveApproverName(approvals);
-                    const isLockedByFirstApprover = hasFirstActiveApproverDecided(approvals);
+                    const firstActiveApproverRaw = getFirstActiveApproverName(approvals, req.sector);
+                    const firstActiveApprover = getApproverDisplayName(firstActiveApproverRaw, isPinheirosReq);
+                    const isLockedByFirstApprover = hasFirstActiveApproverDecided(approvals, req.sector);
 
                     const showOnlyWinningQuote = isFinalized || isLockedByFirstApprover;
 
@@ -1914,187 +1949,126 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                     );
                   })()}
 
-                  {/* SEQUENTIAL APPROVAL PIPELINE (FERNANDO -> EDUARDO -> LUIZ) */}
+                  {/* SEQUENTIAL APPROVAL PIPELINE (DYNAMIC: PADRÃO 3 ETAPAS OU SAMSUNG PINHEIROS 4 ETAPAS) */}
                   <div className="pt-3 border-t border-slate-100">
-                    <div className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-purple-700" />
-                      Aprovadores
+                    <div className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center justify-between gap-2 flex-wrap">
+                      <span className="flex items-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4 text-purple-700" />
+                        Aprovadores ({reqChain.length} etapas)
+                      </span>
+                      {isPinheirosReq && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 normal-case">
+                          Esteira Samsung Pinheiros: Fábio ➔ Sérgio ➔ Eduardo Reis ➔ Luiz Boreli
+                        </span>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      
-                      {/* Step 1: Fernando */}
-                      <div className={`p-3 rounded-xl border ${
-                        approvals?.fernando?.status === 'aprovado'
-                          ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
-                          : approvals?.fernando?.status === 'pulado'
-                          ? 'bg-slate-100 border-slate-300 text-slate-700'
-                          : approvals?.fernando?.status === 'reprovado'
-                          ? 'bg-rose-50/70 border-rose-300 text-rose-900'
-                          : currentStep === 'Fernando'
-                          ? 'bg-amber-50 border-amber-300 ring-2 ring-amber-200 text-amber-950 font-medium'
-                          : 'bg-slate-50 border-slate-200 text-slate-400'
-                      }`}>
-                        <div className="flex items-center justify-between text-xs font-bold">
-                          <span>1º Fernando</span>
-                          {approvals?.fernando?.status === 'aprovado' ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                          ) : approvals?.fernando?.status === 'pulado' ? (
-                            <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-black inline-flex items-center gap-1">
-                              <SkipForward className="w-3 h-3" /> PULADO
-                            </span>
-                          ) : approvals?.fernando?.status === 'reprovado' ? (
-                            <XCircle className="w-4 h-4 text-rose-600" />
-                          ) : currentStep === 'Fernando' ? (
-                            <span className="text-[10px] bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded font-black">
-                              SUA VEZ
-                            </span>
-                          ) : (
-                            <Lock className="w-3.5 h-3.5 text-slate-400" />
-                          )}
-                        </div>
-                        <div className="text-[11px] mt-1">
-                          {approvals?.fernando?.status === 'aprovado' ? (
-                            <div>
-                              <div className="font-semibold text-emerald-800">Aprovado em {formatDateTime(approvals.fernando.approvedAt)}</div>
-                              {approvals.fernando.notes && (
-                                <div className="text-emerald-700 italic mt-0.5">"{approvals.fernando.notes}"</div>
+                    <div className={`grid grid-cols-1 gap-3 ${reqChain.length === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
+                      {reqChain.map((stepName, stepIdx) => {
+                        const stepState = getApproverStepState(approvals, stepName);
+                        const stepDisplay = getApproverDisplayName(stepName, isPinheirosReq);
+                        const isCurrent = currentStep === stepName;
+                        const isFirst = stepIdx === 0;
+                        const isLast = stepIdx === reqChain.length - 1;
+                        const prevStepName = stepIdx > 0 ? reqChain[stepIdx - 1] : null;
+                        const prevStepState = prevStepName ? getApproverStepState(approvals, prevStepName) : undefined;
+                        const prevDisplay = prevStepName ? getApproverDisplayName(prevStepName, isPinheirosReq) : '';
+                        const activeColors = isLast
+                          ? {
+                              box: 'bg-purple-50 border-purple-300 ring-2 ring-purple-200 text-purple-950 font-medium',
+                              badge: 'bg-purple-600 text-white',
+                              text: 'text-purple-800',
+                            }
+                          : isFirst
+                            ? {
+                                box: 'bg-amber-50 border-amber-300 ring-2 ring-amber-200 text-amber-950 font-medium',
+                                badge: 'bg-amber-500 text-slate-950',
+                                text: 'text-amber-800',
+                              }
+                            : stepName === 'Sergio'
+                              ? {
+                                  box: 'bg-sky-50 border-sky-300 ring-2 ring-sky-200 text-sky-950 font-medium',
+                                  badge: 'bg-sky-600 text-white',
+                                  text: 'text-sky-800',
+                                }
+                              : {
+                                  box: 'bg-indigo-50 border-indigo-300 ring-2 ring-indigo-200 text-indigo-950 font-medium',
+                                  badge: 'bg-indigo-600 text-white',
+                                  text: 'text-indigo-800',
+                                };
+
+                        return (
+                          <div
+                            key={stepName}
+                            className={`p-3 rounded-xl border ${
+                              stepState?.status === 'aprovado'
+                                ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
+                                : stepState?.status === 'pulado'
+                                  ? 'bg-slate-100 border-slate-300 text-slate-700'
+                                  : stepState?.status === 'reprovado'
+                                    ? 'bg-rose-50/70 border-rose-300 text-rose-900'
+                                    : isCurrent
+                                      ? activeColors.box
+                                      : 'bg-slate-50 border-slate-200 text-slate-400'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-xs font-bold gap-1">
+                              <span>{stepIdx + 1}º {stepDisplay}</span>
+                              {stepState?.status === 'aprovado' ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              ) : stepState?.status === 'pulado' ? (
+                                <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-black inline-flex items-center gap-1">
+                                  <SkipForward className="w-3 h-3" /> PULADO
+                                </span>
+                              ) : stepState?.status === 'reprovado' ? (
+                                <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                              ) : isCurrent ? (
+                                <span className={`text-[10px] px-1.5 py-0.2 rounded font-black ${activeColors.badge}`}>
+                                  SUA VEZ
+                                </span>
+                              ) : (
+                                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               )}
                             </div>
-                          ) : approvals?.fernando?.status === 'pulado' ? (
-                            <div>
-                              <div className="font-semibold text-slate-700">Pulado por ausência</div>
-                              <div className="text-slate-600 italic mt-0.5">{approvals.fernando.notes || 'Etapa pulada automaticamente.'}</div>
-                            </div>
-                          ) : approvals?.fernando?.status === 'reprovado' ? (
-                            <div>
-                              <div className="font-semibold text-rose-800">Reprovado em {formatDateTime(approvals.fernando.approvedAt)}</div>
-                              <div className="text-rose-700 italic mt-0.5">"{approvals.fernando.notes}"</div>
-                            </div>
-                          ) : currentStep === 'Fernando' ? (
-                            <span className="text-amber-800">Aguardando parecer inicial</span>
-                          ) : (
-                            <span>Aguardando</span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Step 2: Eduardo */}
-                      <div className={`p-3 rounded-xl border ${
-                        approvals?.eduardo?.status === 'aprovado'
-                          ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
-                          : approvals?.eduardo?.status === 'pulado'
-                          ? 'bg-slate-100 border-slate-300 text-slate-700'
-                          : approvals?.eduardo?.status === 'reprovado'
-                          ? 'bg-rose-50/70 border-rose-300 text-rose-900'
-                          : currentStep === 'Eduardo'
-                          ? 'bg-indigo-50 border-indigo-300 ring-2 ring-indigo-200 text-indigo-950 font-medium'
-                          : 'bg-slate-50 border-slate-200 text-slate-400'
-                      }`}>
-                        <div className="flex items-center justify-between text-xs font-bold">
-                          <span>2º Eduardo</span>
-                          {approvals?.eduardo?.status === 'aprovado' ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                          ) : approvals?.eduardo?.status === 'pulado' ? (
-                            <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-black inline-flex items-center gap-1">
-                              <SkipForward className="w-3 h-3" /> PULADO
-                            </span>
-                          ) : approvals?.eduardo?.status === 'reprovado' ? (
-                            <XCircle className="w-4 h-4 text-rose-600" />
-                          ) : currentStep === 'Eduardo' ? (
-                            <span className="text-[10px] bg-indigo-600 text-white px-1.5 py-0.2 rounded font-black">
-                              SUA VEZ
-                            </span>
-                          ) : (
-                            <Lock className="w-3.5 h-3.5 text-slate-400" />
-                          )}
-                        </div>
-                        <div className="text-[11px] mt-1">
-                          {approvals?.eduardo?.status === 'aprovado' ? (
-                            <div>
-                              <div className="font-semibold text-emerald-800">Aprovado em {formatDateTime(approvals.eduardo.approvedAt)}</div>
-                              {approvals.eduardo.notes && (
-                                <div className="text-emerald-700 italic mt-0.5">"{approvals.eduardo.notes}"</div>
+                            <div className="text-[11px] mt-1">
+                              {stepState?.status === 'aprovado' ? (
+                                <div>
+                                  <div className="font-semibold text-emerald-800">Aprovado em {formatDateTime(stepState.approvedAt)}</div>
+                                  {stepState.notes && (
+                                    <div className="text-emerald-700 italic mt-0.5">"{stepState.notes}"</div>
+                                  )}
+                                </div>
+                              ) : stepState?.status === 'pulado' ? (
+                                <div>
+                                  <div className="font-semibold text-slate-700">Pulado por ausência</div>
+                                  <div className="text-slate-600 italic mt-0.5">{stepState.notes || 'Etapa pulada automaticamente.'}</div>
+                                </div>
+                              ) : stepState?.status === 'reprovado' ? (
+                                <div>
+                                  <div className="font-semibold text-rose-800">Reprovado em {formatDateTime(stepState.approvedAt)}</div>
+                                  <div className="text-rose-700 italic mt-0.5">"{stepState.notes}"</div>
+                                </div>
+                              ) : isCurrent ? (
+                                <span className={activeColors.text}>
+                                  {isFirst
+                                    ? 'Aguardando parecer inicial'
+                                    : isLast
+                                      ? 'Aguardando aprovação final'
+                                      : prevStepState?.status === 'pulado' && stepIdx === 1
+                                        ? `${prevDisplay} ausente — escolha o orçamento e aprove`
+                                        : 'Aguardando validação'}
+                                </span>
+                              ) : approverAbsence[stepName]?.absent ? (
+                                <span className="text-amber-700 italic">Ausente — será pulado automaticamente</span>
+                              ) : (
+                                <span className="text-slate-400 italic">
+                                  {isFirst ? 'Aguardando' : `Aguardando ${prevDisplay}`}
+                                </span>
                               )}
                             </div>
-                          ) : approvals?.eduardo?.status === 'pulado' ? (
-                            <div>
-                              <div className="font-semibold text-slate-700">Pulado por ausência</div>
-                              <div className="text-slate-600 italic mt-0.5">{approvals.eduardo.notes || 'Etapa pulada automaticamente.'}</div>
-                            </div>
-                          ) : approvals?.eduardo?.status === 'reprovado' ? (
-                            <div>
-                              <div className="font-semibold text-rose-800">Reprovado em {formatDateTime(approvals.eduardo.approvedAt)}</div>
-                              <div className="text-rose-700 italic mt-0.5">"{approvals.eduardo.notes}"</div>
-                            </div>
-                          ) : currentStep === 'Eduardo' ? (
-                            <span className="text-indigo-800">
-                              {approvals?.fernando?.status === 'pulado'
-                                ? 'Fernando ausente — escolha o orçamento e aprove'
-                                : 'Aguardando validação'}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 italic">Aguardando Fernando</span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Step 3: Luiz */}
-                      <div className={`p-3 rounded-xl border ${
-                        approvals?.luiz?.status === 'aprovado'
-                          ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
-                          : approvals?.luiz?.status === 'pulado'
-                          ? 'bg-slate-100 border-slate-300 text-slate-700'
-                          : approvals?.luiz?.status === 'reprovado'
-                          ? 'bg-rose-50/70 border-rose-300 text-rose-900'
-                          : currentStep === 'Luiz'
-                          ? 'bg-purple-50 border-purple-300 ring-2 ring-purple-200 text-purple-950 font-medium'
-                          : 'bg-slate-50 border-slate-200 text-slate-400'
-                      }`}>
-                        <div className="flex items-center justify-between text-xs font-bold">
-                          <span>3º Luiz</span>
-                          {approvals?.luiz?.status === 'aprovado' ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                          ) : approvals?.luiz?.status === 'pulado' ? (
-                            <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-black inline-flex items-center gap-1">
-                              <SkipForward className="w-3 h-3" /> PULADO
-                            </span>
-                          ) : approvals?.luiz?.status === 'reprovado' ? (
-                            <XCircle className="w-4 h-4 text-rose-600" />
-                          ) : currentStep === 'Luiz' ? (
-                            <span className="w-2.5 h-2.5 rounded-full bg-purple-600 animate-ping" />
-                          ) : (
-                            <Lock className="w-3.5 h-3.5 text-slate-400" />
-                          )}
-                        </div>
-                        <div className="text-[11px] mt-1">
-                          {approvals?.luiz?.status === 'aprovado' ? (
-                            <div>
-                              <div className="font-semibold text-emerald-800">Aprovado em {formatDateTime(approvals.luiz.approvedAt)}</div>
-                              {approvals.luiz.notes && (
-                                <div className="text-emerald-700 italic mt-0.5">"{approvals.luiz.notes}"</div>
-                              )}
-                            </div>
-                          ) : approvals?.luiz?.status === 'pulado' ? (
-                            <div>
-                              <div className="font-semibold text-slate-700">Pulado por ausência</div>
-                              <div className="text-slate-600 italic mt-0.5">{approvals.luiz.notes || 'Etapa pulada automaticamente.'}</div>
-                            </div>
-                          ) : approvals?.luiz?.status === 'reprovado' ? (
-                            <div>
-                              <div className="font-semibold text-rose-800">Reprovado em {formatDateTime(approvals.luiz.approvedAt)}</div>
-                              <div className="text-rose-700 italic mt-0.5">"{approvals.luiz.notes}"</div>
-                            </div>
-                          ) : currentStep === 'Luiz' ? (
-                            <span className="text-purple-800">Aguardando aprovação final</span>
-                          ) : approverAbsence.Luiz?.absent ? (
-                            <span className="text-amber-700 italic">Ausente — será pulado automaticamente</span>
-                          ) : (
-                            <span className="text-slate-400 italic">Aguardando etapa anterior</span>
-                          )}
-                        </div>
-                      </div>
-
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -2104,7 +2078,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-amber-950 flex items-center gap-1.5">
                           <AlertTriangle className="w-4 h-4 text-amber-600" />
-                          Ação Necessária: Este pedido aguarda a decisão de <strong>{currentStep}</strong>
+                          Ação Necessária: Este pedido aguarda a decisão de <strong>{currentStepLabel}</strong>
                         </span>
                         <span className="text-slate-500 text-[11px]">
                           Parecer ou nota técnica (opcional para aprovar, obrigatório para reprovar)
@@ -2116,7 +2090,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                           type="text"
                           value={actionNotes[req.id] || ''}
                           onChange={(e) => setActionNotes({ ...actionNotes, [req.id]: e.target.value })}
-                          placeholder={`Observações de ${approverToAct} (ex: Cotação e condições aprovadas / Verba autorizada)...`}
+                          placeholder={`Observações de ${approverToActLabel} (ex: Cotação e condições aprovadas / Verba autorizada)...`}
                           className="w-full px-3 py-2 text-xs bg-white border border-amber-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-purple-500 outline-hidden"
                         />
 
@@ -2127,13 +2101,13 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                           >
                             <Check className="w-4 h-4" />
                             {(() => {
-                              const curIdx = APPROVAL_CHAIN.indexOf(approverToAct);
+                              const curIdx = reqChain.indexOf(approverToAct);
                               const willConcludeNow =
                                 curIdx >= 0 &&
-                                APPROVAL_CHAIN.slice(curIdx + 1).every(n => approverAbsence[n]?.absent);
+                                reqChain.slice(curIdx + 1).every(n => approverAbsence[n]?.absent);
                               return willConcludeNow
                                 ? 'Aprovar e Liberar para Compras'
-                                : `Aprovar como ${approverToAct}`;
+                                : `Aprovar como ${approverToActLabel}`;
                             })()}
                           </button>
 
@@ -2154,9 +2128,27 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       <div className="flex items-center gap-2">
                         <Lock className="w-4 h-4 text-slate-400" />
                         <span>
-                          {currentStep === 'Fernando' && 'Aguardando aprovação inicial do 1º Aprovador (Fernando).'}
-                          {currentStep === 'Eduardo' && 'Aprovado por Fernando. Aguardando análise orçamentária de Eduardo (2º Aprovador).'}
-                          {currentStep === 'Luiz' && 'Aprovado por Fernando e Eduardo. Aguardando aprovação final de Luiz (3º Aprovador).'}
+                          {(() => {
+                            if (!isValidApproverName(currentStep)) return 'Aguardando aprovação na alçada.';
+                            const idx = reqChain.indexOf(currentStep);
+                            const stepNum = idx >= 0 ? idx + 1 : 1;
+                            const curLabel = getApproverDisplayName(currentStep, isPinheirosReq);
+                            const prevApproved = reqChain
+                              .slice(0, Math.max(0, idx))
+                              .filter(n => getApproverStepState(approvals, n)?.status === 'aprovado')
+                              .map(n => getApproverDisplayName(n, isPinheirosReq));
+                            if (stepNum === 1) {
+                              return `Aguardando aprovação inicial do 1º Aprovador (${curLabel}).`;
+                            }
+                            if (stepNum === reqChain.length) {
+                              return prevApproved.length > 0
+                                ? `Aprovado por ${prevApproved.join(', ')}. Aguardando aprovação final de ${curLabel} (${stepNum}º Aprovador).`
+                                : `Aguardando aprovação final de ${curLabel} (${stepNum}º Aprovador).`;
+                            }
+                            return prevApproved.length > 0
+                              ? `Aprovado por ${prevApproved.join(', ')}. Aguardando validação de ${curLabel} (${stepNum}º Aprovador).`
+                              : `Aguardando validação de ${curLabel} (${stepNum}º Aprovador).`;
+                          })()}
                         </span>
                       </div>
                       <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded">

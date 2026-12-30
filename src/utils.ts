@@ -1,4 +1,4 @@
-import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, ProjectColorKey, ProjectItem, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, PurchaseApprovals, ApproverStepState } from './types';
+import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, ProjectColorKey, ProjectItem, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, SAMSUNG_PINHEIROS_APPROVAL_CHAIN, ALL_APPROVERS, getApprovalChainForSector, isValidApproverName, PurchaseApprovals, ApproverStepState } from './types';
 
 export function formatCurrency(value?: number | null): string {
   if (value === undefined || value === null || typeof value !== 'number' || !Number.isFinite(value)) {
@@ -213,9 +213,10 @@ export function getLatestRequestStatusInfo(req: PurchaseRequest): {
   // 4. In executive approval pipeline
   if (req.purchaseStatus === 'em_aprovacao') {
     const cur = req.approvals?.currentApprover;
-    if (cur === 'Fernando' || cur === 'Eduardo' || cur === 'Luiz') {
+    if (isValidApproverName(cur)) {
+      const displayCur = getApproverDisplayName(cur, req.sector === 'Samsung Pinheiros');
       return {
-        label: `Aguardando aprovação - ${cur}`,
+        label: `Aguardando aprovação - ${displayCur}`,
         badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
       };
     }
@@ -903,7 +904,7 @@ export function getApproverDelayInfo(request?: PurchaseRequest | null): {
   }
 
   const cur = request.approvals.currentApprover;
-  if (cur !== 'Fernando' && cur !== 'Eduardo' && cur !== 'Luiz') {
+  if (!isValidApproverName(cur)) {
     return {
       isActive: false,
       isDelayed: false,
@@ -918,21 +919,18 @@ export function getApproverDelayInfo(request?: PurchaseRequest | null): {
   }
 
   // Calcula o relógio de 48h a partir do momento em que a etapa ATUAL recebeu a vez
+  const chain = getApprovalChainForRequest(request);
+  const curIdx = chain.indexOf(cur);
   let receivedIso =
     request.approvals.sentToApproversAt || request.updatedAt || request.createdAt;
-  if (cur === 'Eduardo') {
-    receivedIso =
-      request.approvals.fernando?.approvedAt ||
-      request.approvals.sentToApproversAt ||
-      request.updatedAt ||
-      request.createdAt;
-  } else if (cur === 'Luiz') {
-    receivedIso =
-      request.approvals.eduardo?.approvedAt ||
-      request.approvals.fernando?.approvedAt ||
-      request.approvals.sentToApproversAt ||
-      request.updatedAt ||
-      request.createdAt;
+  if (curIdx > 0) {
+    for (let i = curIdx - 1; i >= 0; i--) {
+      const prevStep = getApproverStepState(request.approvals, chain[i]);
+      if (prevStep?.approvedAt) {
+        receivedIso = prevStep.approvedAt;
+        break;
+      }
+    }
   }
   const receivedTime = new Date(receivedIso).getTime();
   if (isNaN(receivedTime)) {
@@ -1061,6 +1059,80 @@ export function isOrderDelayed(request?: PurchaseRequest | null): boolean {
   return false;
 }
 
+export function getApproverDisplayName(
+  approver: ApproverName,
+  useFullName: boolean = false
+): string {
+  switch (approver) {
+    case 'Fabio':
+      return 'Fábio';
+    case 'Sergio':
+      return 'Sérgio';
+    case 'Fernando':
+      return 'Fernando';
+    case 'Eduardo':
+      return useFullName ? 'Eduardo Reis' : 'Eduardo';
+    case 'Luiz':
+      return useFullName ? 'Luiz Boreli' : 'Luiz';
+    default:
+      return approver;
+  }
+}
+
+export function getApproverRoleLabel(approver: ApproverName): string {
+  switch (approver) {
+    case 'Fernando':
+      return '1º Aprovador • Geral (Fernando)';
+    case 'Fabio':
+      return '1º Aprovador • Samsung Pinheiros (Fábio)';
+    case 'Sergio':
+      return '2º Aprovador • Samsung Pinheiros (Sérgio)';
+    case 'Eduardo':
+      return 'Eduardo Reis (2º Geral / 3º Samsung Pinheiros)';
+    case 'Luiz':
+      return 'Luiz Boreli (3º Geral / 4º Samsung Pinheiros)';
+    default:
+      return approver;
+  }
+}
+
+export function getApproverStepKey(
+  approver: ApproverName
+): 'fernando' | 'fabio' | 'sergio' | 'eduardo' | 'luiz' {
+  switch (approver) {
+    case 'Fernando':
+      return 'fernando';
+    case 'Fabio':
+      return 'fabio';
+    case 'Sergio':
+      return 'sergio';
+    case 'Eduardo':
+      return 'eduardo';
+    case 'Luiz':
+    default:
+      return 'luiz';
+  }
+}
+
+export function getApprovalChainForRequest(request?: {
+  sector?: string | null;
+  approvals?: PurchaseApprovals;
+} | null): ApproverName[] {
+  if (request?.approvals?.chain && request.approvals.chain.length > 0) {
+    return request.approvals.chain;
+  }
+  if (
+    request?.sector === 'Samsung Pinheiros' ||
+    request?.approvals?.fabio !== undefined ||
+    request?.approvals?.sergio !== undefined ||
+    request?.approvals?.currentApprover === 'Fabio' ||
+    request?.approvals?.currentApprover === 'Sergio'
+  ) {
+    return SAMSUNG_PINHEIROS_APPROVAL_CHAIN;
+  }
+  return getApprovalChainForSector(request?.sector);
+}
+
 export function isUserApprover(user?: User | null): boolean {
   if (!user) return false;
   return user.role === 'aprovador' || Boolean(user.isApprover);
@@ -1069,14 +1141,22 @@ export function isUserApprover(user?: User | null): boolean {
 export function getApproverFromUser(user?: User | null): ApproverName | null {
   if (!user) return null;
   if (user.role === 'aprovador' || user.role === 'master' || user.isApprover) {
-    if (user.approverLevel && APPROVAL_CHAIN.includes(user.approverLevel)) {
+    if (user.approverLevel && ALL_APPROVERS.includes(user.approverLevel)) {
       return user.approverLevel;
     }
-    const nameLower = (user.name || '').trim().toLowerCase();
+    const nameLower = (user.name || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
     const firstName = nameLower.split(/\s+/)[0] || '';
     if (firstName === 'fernando') return 'Fernando';
+    if (firstName === 'fabio') return 'Fabio';
+    if (firstName === 'sergio') return 'Sergio';
     if (firstName === 'eduardo') return 'Eduardo';
     if (firstName === 'luiz' || firstName === 'luis') return 'Luiz';
+    if (nameLower.includes('fabio')) return 'Fabio';
+    if (nameLower.includes('sergio')) return 'Sergio';
     if (nameLower.includes('fernando') && !nameLower.includes('luiz')) return 'Fernando';
     if (nameLower.includes('eduardo') && !nameLower.includes('luiz')) return 'Eduardo';
     if (nameLower.includes('luiz')) return 'Luiz';
@@ -1090,15 +1170,17 @@ export function getApproverStepState(
   approver: ApproverName
 ): ApproverStepState | undefined {
   if (!approvals) return undefined;
-  if (approver === 'Fernando') return approvals.fernando;
-  if (approver === 'Eduardo') return approvals.eduardo;
-  return approvals.luiz;
+  return approvals[getApproverStepKey(approver)];
 }
 
-export function isApprovalChainCompleted(approvals?: PurchaseApprovals): boolean {
+export function isApprovalChainCompleted(
+  approvals?: PurchaseApprovals,
+  sector?: string | null
+): boolean {
   if (!approvals) return false;
   if (approvals.currentApprover === 'concluido') return true;
-  const states = [approvals.fernando?.status, approvals.eduardo?.status, approvals.luiz?.status];
+  const chain = getApprovalChainForRequest({ sector, approvals });
+  const states = chain.map(n => getApproverStepState(approvals, n)?.status);
   const allResolved = states.every(s => s === 'aprovado' || s === 'pulado');
   const hasRealApproval = states.some(s => s === 'aprovado');
   return allResolved && hasRealApproval;
@@ -1106,32 +1188,45 @@ export function isApprovalChainCompleted(approvals?: PurchaseApprovals): boolean
 
 /**
  * Retorna true somente quando o primeiro aprovador ativo (não pulado) já tiver aprovado.
- * Se Fernando foi pulado por ausência, Eduardo assume a escolha do orçamento e só trava após Eduardo aprovar.
+ * Padrão: Fernando (ou Eduardo se Fernando ausente). Samsung Pinheiros: Fábio (ou Sérgio se Fábio ausente).
  */
-export function hasFirstActiveApproverDecided(approvals?: PurchaseApprovals): boolean {
+export function hasFirstActiveApproverDecided(
+  approvals?: PurchaseApprovals,
+  sector?: string | null
+): boolean {
   if (!approvals) return false;
-  return (
-    approvals.fernando?.status === 'aprovado' ||
-    approvals.eduardo?.status === 'aprovado' ||
-    approvals.luiz?.status === 'aprovado'
-  );
+  const chain = getApprovalChainForRequest({ sector, approvals });
+  return chain.some(n => getApproverStepState(approvals, n)?.status === 'aprovado');
 }
 
-export function getFirstActiveApproverName(approvals?: PurchaseApprovals): ApproverName {
-  if (!approvals) return 'Fernando';
-  for (const name of APPROVAL_CHAIN) {
+export function getFirstActiveApproverName(
+  approvals?: PurchaseApprovals,
+  sector?: string | null
+): ApproverName {
+  const chain = getApprovalChainForRequest({ sector, approvals });
+  if (!approvals) return chain[0] || 'Fernando';
+  for (const name of chain) {
     const step = getApproverStepState(approvals, name);
     if (step?.status !== 'pulado') {
       return name;
     }
   }
-  return 'Fernando';
+  return chain[0] || 'Fernando';
 }
 
-export function getApprovalsSummaryText(approvals?: PurchaseApprovals): string {
+export function getApprovalsSummaryText(
+  approvals?: PurchaseApprovals,
+  sector?: string | null
+): string {
   if (!approvals) return 'Aprovado pela Alçada';
-  const approvedNames = APPROVAL_CHAIN.filter(n => getApproverStepState(approvals, n)?.status === 'aprovado');
-  const skippedNames = APPROVAL_CHAIN.filter(n => getApproverStepState(approvals, n)?.status === 'pulado');
+  const chain = getApprovalChainForRequest({ sector, approvals });
+  const isPinheiros = sector === 'Samsung Pinheiros' || chain === SAMSUNG_PINHEIROS_APPROVAL_CHAIN;
+  const approvedNames = chain
+    .filter(n => getApproverStepState(approvals, n)?.status === 'aprovado')
+    .map(n => getApproverDisplayName(n, isPinheiros));
+  const skippedNames = chain
+    .filter(n => getApproverStepState(approvals, n)?.status === 'pulado')
+    .map(n => getApproverDisplayName(n, isPinheiros));
 
   const formatList = (list: string[]) =>
     list.length <= 1 ? list[0] || '' : `${list.slice(0, -1).join(', ')} e ${list[list.length - 1]}`;
@@ -1153,7 +1248,7 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
   isReproved: boolean;
   currentApprover: ApproverName | null;
   progressPercent: number;
-  stepIndex: number; // 0: None, 1: Fernando, 2: Eduardo, 3: Luiz, 4: Done
+  stepIndex: number;
   badgeLabel: string;
   badgeClass: string;
   description: string;
@@ -1173,6 +1268,10 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
     };
   }
 
+  const chain = getApprovalChainForRequest(request);
+  const totalSteps = chain.length;
+  const isPinheiros = request.sector === 'Samsung Pinheiros' || chain === SAMSUNG_PINHEIROS_APPROVAL_CHAIN;
+
   if (ap.currentApprover === 'reprovado' || request.purchaseStatus === 'reprovado_aprovadores') {
     return {
       isWaitingApprovers: false,
@@ -1187,70 +1286,68 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
     };
   }
 
-  if (isApprovalChainCompleted(ap)) {
-    const approvedCount = APPROVAL_CHAIN.filter(n => getApproverStepState(ap, n)?.status === 'aprovado').length;
-    const skippedCount = APPROVAL_CHAIN.filter(n => getApproverStepState(ap, n)?.status === 'pulado').length;
+  if (isApprovalChainCompleted(ap, request.sector)) {
+    const approvedCount = chain.filter(n => getApproverStepState(ap, n)?.status === 'aprovado').length;
+    const skippedCount = chain.filter(n => getApproverStepState(ap, n)?.status === 'pulado').length;
     return {
       isWaitingApprovers: false,
       isFullyApproved: true,
       isReproved: false,
       currentApprover: null,
       progressPercent: 100,
-      stepIndex: 4,
-      badgeLabel: skippedCount > 0 ? `Aprovado (${approvedCount}/${approvedCount})` : 'Aprovado (3/3)',
+      stepIndex: totalSteps + 1,
+      badgeLabel: skippedCount > 0 ? `Aprovado (${approvedCount}/${approvedCount})` : `Aprovado (${totalSteps}/${totalSteps})`,
       badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300 font-bold',
-      description: getApprovalsSummaryText(ap),
+      description: getApprovalsSummaryText(ap, request.sector),
     };
   }
 
-  if (ap.currentApprover === 'Fernando') {
+  if (isValidApproverName(ap.currentApprover)) {
+    const idx = chain.indexOf(ap.currentApprover);
+    const stepNumber = idx >= 0 ? idx + 1 : 1;
+    const displayName = getApproverDisplayName(ap.currentApprover, isPinheiros);
+    const prevSteps = idx > 0 ? chain.slice(0, idx) : [];
+    const approvedPrev = prevSteps
+      .filter(n => getApproverStepState(ap, n)?.status === 'aprovado')
+      .map(n => getApproverDisplayName(n, isPinheiros));
+    const skippedPrev = prevSteps
+      .filter(n => getApproverStepState(ap, n)?.status === 'pulado')
+      .map(n => getApproverDisplayName(n, isPinheiros));
+
+    const colorByStep = [
+      'bg-amber-100 text-amber-900 border-amber-300 font-semibold',
+      'bg-sky-100 text-sky-900 border-sky-300 font-semibold',
+      'bg-indigo-100 text-indigo-900 border-indigo-300 font-semibold',
+      'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
+    ];
+    const badgeClass =
+      ap.currentApprover === 'Luiz'
+        ? colorByStep[3]
+        : ap.currentApprover === 'Eduardo'
+          ? colorByStep[2]
+          : ap.currentApprover === 'Sergio'
+            ? colorByStep[1]
+            : colorByStep[0];
+
+    let desc = `Na vez do ${stepNumber}º Aprovador (${displayName})`;
+    if (skippedPrev.length > 0) {
+      desc = `${skippedPrev.join(' e ')} ausente(s). Na vez de ${displayName} (${stepNumber}º)`;
+    } else if (approvedPrev.length > 0) {
+      desc = `Aprovado por ${approvedPrev.join(', ')}. Na vez de ${displayName} (${stepNumber}º)`;
+    }
+
+    const progressPercent = Math.round(((stepNumber - 0.5) / totalSteps) * 100);
+
     return {
       isWaitingApprovers: true,
       isFullyApproved: false,
       isReproved: false,
-      currentApprover: 'Fernando',
-      progressPercent: 15,
-      stepIndex: 1,
-      badgeLabel: 'Aguardando Fernando (1/3)',
-      badgeClass: 'bg-amber-100 text-amber-900 border-amber-300 font-semibold',
-      description: 'Na vez do 1º Aprovador (Fernando)',
-    };
-  }
-
-  if (ap.currentApprover === 'Eduardo') {
-    const fernandoSkipped = ap.fernando?.status === 'pulado';
-    return {
-      isWaitingApprovers: true,
-      isFullyApproved: false,
-      isReproved: false,
-      currentApprover: 'Eduardo',
-      progressPercent: 50,
-      stepIndex: 2,
-      badgeLabel: 'Aguardando Eduardo (2/3)',
-      badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300 font-semibold',
-      description: fernandoSkipped
-        ? 'Fernando ausente (pulado). Na vez de Eduardo (2º)'
-        : 'Aprovado por Fernando. Na vez de Eduardo (2º)',
-    };
-  }
-
-  if (ap.currentApprover === 'Luiz') {
-    const skippedPrev = ['Fernando', 'Eduardo'].filter(
-      n => getApproverStepState(ap, n as ApproverName)?.status === 'pulado'
-    );
-    return {
-      isWaitingApprovers: true,
-      isFullyApproved: false,
-      isReproved: false,
-      currentApprover: 'Luiz',
-      progressPercent: 80,
-      stepIndex: 3,
-      badgeLabel: 'Aguardando Luiz (3/3)',
-      badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
-      description:
-        skippedPrev.length > 0
-          ? `${skippedPrev.join(' e ')} ausente(s). Na vez de Luiz (3º)`
-          : 'Aprovado por Fernando e Eduardo. Na vez de Luiz (3º)',
+      currentApprover: ap.currentApprover,
+      progressPercent,
+      stepIndex: stepNumber,
+      badgeLabel: `Aguardando ${displayName} (${stepNumber}/${totalSteps})`,
+      badgeClass,
+      description: desc,
     };
   }
 
@@ -1323,14 +1420,14 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
       };
     }
 
-    if (isApprovalChainCompleted(ap)) {
+    if (isApprovalChainCompleted(ap, request.sector)) {
       const isFinished =
         request.purchaseStatus === 'compra_realizada' ||
         request.purchaseStatus === 'em_transito' ||
         request.purchaseStatus === 'entrega_parcial' ||
         request.purchaseStatus === 'pedido_em_atraso' ||
         request.purchaseStatus === 'entregue';
-      const summary = getApprovalsSummaryText(ap);
+      const summary = getApprovalsSummaryText(ap, request.sector);
       return {
         isReleased: true,
         status: isFinished ? 'concluida' : 'liberada',
@@ -1343,16 +1440,17 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
       };
     }
 
-    if (ap.currentApprover === 'Fernando' || ap.currentApprover === 'Eduardo' || ap.currentApprover === 'Luiz') {
+    if (isValidApproverName(ap.currentApprover)) {
+      const displayCur = getApproverDisplayName(ap.currentApprover, request.sector === 'Samsung Pinheiros');
       return {
         isReleased: false,
         status: 'aguardando_alcada',
-        badgeLabel: `Aguardando aprovação - ${ap.currentApprover}`,
+        badgeLabel: `Aguardando aprovação - ${displayCur}`,
         badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
         dotColor: 'bg-purple-500',
-        title: `Aguardando aprovação - ${ap.currentApprover}`,
-        description: `Enviada para aprovação. Na vez de ${ap.currentApprover}. Não liberada para compra ainda.`,
-        approvalStageText: `Na vez de ${ap.currentApprover}`,
+        title: `Aguardando aprovação - ${displayCur}`,
+        description: `Enviada para aprovação. Na vez de ${displayCur}. Não liberada para compra ainda.`,
+        approvalStageText: `Na vez de ${displayCur}`,
       };
     }
   }

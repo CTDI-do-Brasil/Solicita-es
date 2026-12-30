@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { User, SectorType, ALL_SECTORS, ApproverName, APPROVAL_CHAIN } from '../types';
+import { User, SectorType, ALL_SECTORS, ApproverName, ALL_APPROVERS, isValidApproverName } from '../types';
 import { storage } from '../storage';
-import { getSectorColor, isLocalEnvironment, getApproverFromUser, isUserApprover } from '../utils';
+import { getSectorColor, isLocalEnvironment, getApproverFromUser, isUserApprover, getApproverDisplayName } from '../utils';
 import {
   LogOut,
   ShieldCheck,
@@ -103,13 +103,19 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const pendingCountInSimulatedSector = pendingBySector[simulatedSector] || 0;
 
-  // Pendências na alçada executiva de aprovadores (Fernando -> Eduardo -> Luiz)
+  // Pendências na alçada executiva de aprovadores (Geral + Samsung Pinheiros)
   const pendingByApprover = useMemo(() => {
-    const map: Record<ApproverName, number> = { Fernando: 0, Eduardo: 0, Luiz: 0 };
+    const map: Record<ApproverName, number> = {
+      Fernando: 0,
+      Fabio: 0,
+      Sergio: 0,
+      Eduardo: 0,
+      Luiz: 0,
+    };
     for (const r of allRequests) {
       if (r.purchaseStatus === 'em_aprovacao' && r.approvals) {
         const cur = r.approvals.currentApprover;
-        if (cur === 'Fernando' || cur === 'Eduardo' || cur === 'Luiz') {
+        if (isValidApproverName(cur)) {
           map[cur] += 1;
         }
       }
@@ -118,7 +124,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, [allRequests]);
 
   const totalExecutiveApprovals =
-    pendingByApprover.Fernando + pendingByApprover.Eduardo + pendingByApprover.Luiz;
+    pendingByApprover.Fernando +
+    pendingByApprover.Fabio +
+    pendingByApprover.Sergio +
+    pendingByApprover.Eduardo +
+    pendingByApprover.Luiz;
 
   const detectedCurrentApprover = useMemo(() => getApproverFromUser(currentUser), [currentUser]);
   const canAccessApproversArea = isUserApprover(currentUser);
@@ -297,9 +307,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <option value="todos">
                       Visão Geral{totalExecutiveApprovals > 0 ? ` (${totalExecutiveApprovals} pend.)` : ''}
                     </option>
-                    {APPROVAL_CHAIN.map((ap, idx) => (
+                    {ALL_APPROVERS.map((ap) => (
                       <option key={ap} value={ap}>
-                        {idx + 1}º {ap}
+                        {ap === 'Fabio'
+                          ? '1º Fábio (Pinheiros)'
+                          : ap === 'Sergio'
+                            ? '2º Sérgio (Pinheiros)'
+                            : ap === 'Fernando'
+                              ? '1º Fernando (Geral)'
+                              : ap === 'Eduardo'
+                                ? 'Eduardo Reis'
+                                : 'Luiz Boreli'}
                         {pendingByApprover[ap] > 0 ? ` (${pendingByApprover[ap]} pend.)` : ''}
                       </option>
                     ))}
@@ -622,7 +640,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                   >
                                     Visão Geral
                                   </button>
-                                  {APPROVAL_CHAIN.map((ap, idx) => (
+                                  {ALL_APPROVERS.map((ap) => (
                                     <button
                                       key={ap}
                                       type="button"
@@ -636,7 +654,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                           : 'bg-white text-purple-900 border-purple-200 hover:bg-purple-100'
                                       }`}
                                     >
-                                      {idx + 1}º {ap}
+                                      {getApproverDisplayName(ap, true)}
                                     </button>
                                   ))}
                                 </div>
@@ -861,7 +879,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               Alçada de Aprovadores
                             </span>
                             <span className="text-[9px] bg-purple-700 text-white font-bold px-1.5 py-0.2 rounded">
-                              Fernando ➔ Eduardo ➔ Luiz
+                              Geral & Pinheiros
                             </span>
                           </div>
                           {users
