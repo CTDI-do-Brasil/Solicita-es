@@ -15,7 +15,6 @@ const pendingUpdatingRequestIds = new Set<string>();
 
 const getDefaultApproverAbsenceConfig = (): ApproverAbsenceConfig => ({
   Fernando: { absent: false },
-  Fabio: { absent: false },
   Sergio: { absent: false },
   Eduardo: { absent: false },
   Luiz: { absent: false },
@@ -1573,7 +1572,6 @@ export const storage = {
         const parsed = JSON.parse(raw);
         return {
           Fernando: { ...defaults.Fernando, ...(parsed?.Fernando || {}), absent: Boolean(parsed?.Fernando?.absent) },
-          Fabio: { ...defaults.Fabio, ...(parsed?.Fabio || {}), absent: Boolean(parsed?.Fabio?.absent) },
           Sergio: { ...defaults.Sergio, ...(parsed?.Sergio || {}), absent: Boolean(parsed?.Sergio?.absent) },
           Eduardo: { ...defaults.Eduardo, ...(parsed?.Eduardo || {}), absent: Boolean(parsed?.Eduardo?.absent) },
           Luiz: { ...defaults.Luiz, ...(parsed?.Luiz || {}), absent: Boolean(parsed?.Luiz?.absent) },
@@ -2746,7 +2744,7 @@ export const storage = {
     sector?: SectorType
   ): PurchaseRequest {
     const all = this.getAllRequests();
-    const isPinheirosOnlyApprover = targetApprover === 'Fabio' || targetApprover === 'Sergio';
+    const isPinheirosOnlyApprover = targetApprover === 'Sergio';
     const standardSectors = ALL_SECTORS.filter(s => s !== 'Samsung Pinheiros');
     const chosenSector: SectorType =
       sector ||

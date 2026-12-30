@@ -129,7 +129,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue';
 
-  // Regra de alçada: após o 1º Aprovador ativo (Fernando no padrão, Fábio em Samsung Pinheiros)
+  // Regra de alçada: após o 1º Aprovador ativo (Fernando no padrão, Sérgio em Samsung Pinheiros)
   // escolher e aprovar o orçamento, as demais opções são ocultadas e travadas para os próximos aprovadores.
   const requestApprovalChain = getApprovalChainForRequest(request);
   const isPinheirosRequest = request.sector === 'Samsung Pinheiros';

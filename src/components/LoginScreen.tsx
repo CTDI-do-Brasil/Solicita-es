@@ -324,8 +324,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin }) => {
                     <strong className="text-white ml-1">Eduardo Reis</strong> ➔
                     <strong className="text-white ml-1">Luiz Boreli</strong>.
                     <br />
-                    Samsung Pinheiros:
-                    <strong className="text-white ml-1">Fábio</strong> ➔
+                    Samsung Pinheiros (após Gestor Fábio e Compras):
                     <strong className="text-white ml-1">Sérgio</strong> ➔
                     <strong className="text-white ml-1">Eduardo Reis</strong> ➔
                     <strong className="text-white ml-1">Luiz Boreli</strong>.

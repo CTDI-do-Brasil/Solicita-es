@@ -162,7 +162,6 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     );
 
     const waitingFernando = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Fernando');
-    const waitingFabio = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Fabio');
     const waitingSergio = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Sergio');
     const waitingEduardo = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Eduardo');
     const waitingLuiz = approverPipelineRequests.filter(r => r.approvals?.currentApprover === 'Luiz');
@@ -184,8 +183,6 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
       myQueueTotalValue,
       waitingFernandoCount: waitingFernando.length,
       waitingFernandoValue: waitingFernando.reduce((acc, r) => acc + (r.totalPrice || 0), 0),
-      waitingFabioCount: waitingFabio.length,
-      waitingFabioValue: waitingFabio.reduce((acc, r) => acc + (r.totalPrice || 0), 0),
       waitingSergioCount: waitingSergio.length,
       waitingSergioValue: waitingSergio.reduce((acc, r) => acc + (r.totalPrice || 0), 0),
       waitingEduardoCount: waitingEduardo.length,
@@ -1614,7 +1611,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       req.purchaseStatus === 'reprovado_aprovadores' ||
                       req.purchaseStatus === 'cancelado';
 
-                    // Regra de alçada: o 1º aprovador ativo (Fernando no padrão, Fábio em Samsung Pinheiros)
+                    // Regra de alçada: o 1º aprovador ativo (Fernando no padrão, Sérgio em Samsung Pinheiros)
                     // vê todas as cotações e escolhe a melhor opção; após aprovar, os próximos veem apenas a escolhida.
                     const firstActiveApproverRaw = getFirstActiveApproverName(approvals, req.sector);
                     const firstActiveApprover = getApproverDisplayName(firstActiveApproverRaw, isPinheirosReq);
@@ -1958,7 +1955,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       </span>
                       {isPinheirosReq && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 normal-case">
-                          Esteira Samsung Pinheiros: Fábio ➔ Sérgio ➔ Eduardo Reis ➔ Luiz Boreli
+                          Esteira Samsung Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli
                         </span>
                       )}
                     </div>

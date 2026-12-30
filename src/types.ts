@@ -81,12 +81,11 @@ export const ALL_PROJECTS: ProjectType[] = DEFAULT_PROJECTS.map(p => p.name);
 
 export type UserRole = 'gestor' | 'colaborador' | 'compras' | 'master' | 'aprovador';
 
-export type ApproverName = 'Fernando' | 'Fabio' | 'Sergio' | 'Eduardo' | 'Luiz';
+export type ApproverName = 'Fernando' | 'Sergio' | 'Eduardo' | 'Luiz';
 
 export const APPROVAL_CHAIN: ApproverName[] = ['Fernando', 'Eduardo', 'Luiz'];
 
 export const SAMSUNG_PINHEIROS_APPROVAL_CHAIN: ApproverName[] = [
-  'Fabio',
   'Sergio',
   'Eduardo',
   'Luiz',
@@ -94,7 +93,6 @@ export const SAMSUNG_PINHEIROS_APPROVAL_CHAIN: ApproverName[] = [
 
 export const ALL_APPROVERS: ApproverName[] = [
   'Fernando',
-  'Fabio',
   'Sergio',
   'Eduardo',
   'Luiz',
@@ -140,7 +138,6 @@ export interface PurchaseApprovals {
     notes?: string;
   }>;
   fernando?: ApproverStepState;
-  fabio?: ApproverStepState;
   sergio?: ApproverStepState;
   eduardo: ApproverStepState;
   luiz: ApproverStepState;

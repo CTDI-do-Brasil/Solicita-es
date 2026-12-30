@@ -48,28 +48,22 @@ const DEFAULT_APPROVER_META: Record<
     position: '1º Aprovador - Diretor de Suprimentos & Operações',
     email: 'fernando.simulado@nexus.dev',
   },
-  Fabio: {
-    name: 'Fábio (Simulado)',
-    sector: 'Samsung Pinheiros',
-    position: '1º Aprovador - Operação Samsung Pinheiros',
-    email: 'fabio.simulado@nexus.dev',
-  },
   Sergio: {
     name: 'Sérgio (Simulado)',
     sector: 'Samsung Pinheiros',
-    position: '2º Aprovador - Operação Samsung Pinheiros',
+    position: '1º Aprovador - Operação Samsung Pinheiros',
     email: 'sergio.simulado@nexus.dev',
   },
   Eduardo: {
     name: 'Eduardo Reis (Simulado)',
     sector: 'Financeiro',
-    position: '2º Aprovador Geral / 3º Samsung Pinheiros',
+    position: '2º Aprovador (Geral e Samsung Pinheiros)',
     email: 'eduardo.simulado@nexus.dev',
   },
   Luiz: {
     name: 'Luiz Boreli (Simulado)',
     sector: 'Administrativo',
-    position: '3º Aprovador Geral / 4º Samsung Pinheiros',
+    position: '3º Aprovador (Geral e Samsung Pinheiros)',
     email: 'luiz.simulado@nexus.dev',
   },
 };
@@ -837,7 +831,7 @@ export default function App() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-300 mt-0.5">
-                        Alterne entre a Visão Geral Master ou entre na tela de cada diretor (Geral: Fernando ➔ Eduardo ➔ Luiz • Samsung Pinheiros: Fábio ➔ Sérgio ➔ Eduardo Reis ➔ Luiz Boreli).
+                        Alterne entre a Visão Geral Master ou entre na tela de cada diretor (Geral: Fernando ➔ Eduardo ➔ Luiz • Samsung Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli).
                       </p>
                     </div>
                   </div>

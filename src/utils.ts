@@ -1064,8 +1064,6 @@ export function getApproverDisplayName(
   useFullName: boolean = false
 ): string {
   switch (approver) {
-    case 'Fabio':
-      return 'Fábio';
     case 'Sergio':
       return 'Sérgio';
     case 'Fernando':
@@ -1083,14 +1081,12 @@ export function getApproverRoleLabel(approver: ApproverName): string {
   switch (approver) {
     case 'Fernando':
       return '1º Aprovador • Geral (Fernando)';
-    case 'Fabio':
-      return '1º Aprovador • Samsung Pinheiros (Fábio)';
     case 'Sergio':
-      return '2º Aprovador • Samsung Pinheiros (Sérgio)';
+      return '1º Aprovador • Samsung Pinheiros (Sérgio)';
     case 'Eduardo':
-      return 'Eduardo Reis (2º Geral / 3º Samsung Pinheiros)';
+      return '2º Aprovador • Eduardo Reis (Geral e Samsung Pinheiros)';
     case 'Luiz':
-      return 'Luiz Boreli (3º Geral / 4º Samsung Pinheiros)';
+      return '3º Aprovador • Luiz Boreli (Geral e Samsung Pinheiros)';
     default:
       return approver;
   }
@@ -1098,12 +1094,10 @@ export function getApproverRoleLabel(approver: ApproverName): string {
 
 export function getApproverStepKey(
   approver: ApproverName
-): 'fernando' | 'fabio' | 'sergio' | 'eduardo' | 'luiz' {
+): 'fernando' | 'sergio' | 'eduardo' | 'luiz' {
   switch (approver) {
     case 'Fernando':
       return 'fernando';
-    case 'Fabio':
-      return 'fabio';
     case 'Sergio':
       return 'sergio';
     case 'Eduardo':
@@ -1119,13 +1113,12 @@ export function getApprovalChainForRequest(request?: {
   approvals?: PurchaseApprovals;
 } | null): ApproverName[] {
   if (request?.approvals?.chain && request.approvals.chain.length > 0) {
-    return request.approvals.chain;
+    const validChain = request.approvals.chain.filter(n => ALL_APPROVERS.includes(n));
+    if (validChain.length > 0) return validChain;
   }
   if (
     request?.sector === 'Samsung Pinheiros' ||
-    request?.approvals?.fabio !== undefined ||
     request?.approvals?.sergio !== undefined ||
-    request?.approvals?.currentApprover === 'Fabio' ||
     request?.approvals?.currentApprover === 'Sergio'
   ) {
     return SAMSUNG_PINHEIROS_APPROVAL_CHAIN;
@@ -1151,11 +1144,9 @@ export function getApproverFromUser(user?: User | null): ApproverName | null {
       .replace(/[\u0300-\u036f]/g, '');
     const firstName = nameLower.split(/\s+/)[0] || '';
     if (firstName === 'fernando') return 'Fernando';
-    if (firstName === 'fabio') return 'Fabio';
     if (firstName === 'sergio') return 'Sergio';
     if (firstName === 'eduardo') return 'Eduardo';
     if (firstName === 'luiz' || firstName === 'luis') return 'Luiz';
-    if (nameLower.includes('fabio')) return 'Fabio';
     if (nameLower.includes('sergio')) return 'Sergio';
     if (nameLower.includes('fernando') && !nameLower.includes('luiz')) return 'Fernando';
     if (nameLower.includes('eduardo') && !nameLower.includes('luiz')) return 'Eduardo';
@@ -1188,7 +1179,7 @@ export function isApprovalChainCompleted(
 
 /**
  * Retorna true somente quando o primeiro aprovador ativo (não pulado) já tiver aprovado.
- * Padrão: Fernando (ou Eduardo se Fernando ausente). Samsung Pinheiros: Fábio (ou Sérgio se Fábio ausente).
+ * Padrão: Fernando (ou Eduardo se Fernando ausente). Samsung Pinheiros: Sérgio (ou Eduardo se Sérgio ausente).
  */
 export function hasFirstActiveApproverDecided(
   approvals?: PurchaseApprovals,

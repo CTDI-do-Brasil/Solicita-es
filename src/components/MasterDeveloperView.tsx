@@ -124,7 +124,6 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     const cfg = storage.getApproverAbsenceConfig();
     return {
       Fernando: cfg.Fernando?.reason || '',
-      Fabio: cfg.Fabio?.reason || '',
       Sergio: cfg.Sergio?.reason || '',
       Eduardo: cfg.Eduardo?.reason || '',
       Luiz: cfg.Luiz?.reason || '',
@@ -796,7 +795,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Marque um aprovador como ausente para que a esteira pule sua etapa automaticamente (Padrão: Fernando ➔ Eduardo ➔ Luiz • Samsung Pinheiros: Fábio ➔ Sérgio ➔ Eduardo Reis ➔ Luiz Boreli).
+                  Marque um aprovador como ausente para que a esteira pule sua etapa automaticamente (Padrão: Fernando ➔ Eduardo ➔ Luiz • Samsung Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli).
                 </p>
               </div>
               <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg shrink-0">
@@ -821,7 +820,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
               {ALL_APPROVERS.map((apName) => {
                 const cfg = approverAbsence[apName];
                 const isAbsent = Boolean(cfg?.absent);
@@ -850,10 +849,9 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                         </div>
                         <div className="text-[10px] text-purple-700 font-semibold mt-0.5">
                           {apName === 'Fernando' && '1º Geral'}
-                          {apName === 'Fabio' && '1º Samsung Pinheiros'}
-                          {apName === 'Sergio' && '2º Samsung Pinheiros'}
-                          {apName === 'Eduardo' && '2º Geral / 3º Pinheiros'}
-                          {apName === 'Luiz' && '3º Geral / 4º Pinheiros'}
+                          {apName === 'Sergio' && '1º Samsung Pinheiros'}
+                          {apName === 'Eduardo' && '2º Geral & Pinheiros'}
+                          {apName === 'Luiz' && '3º Geral & Pinheiros'}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {pendingCount > 0
@@ -1737,13 +1735,13 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                   Alçada Executiva de Aprovadores
                 </span>
                 <span className="text-[11px] text-purple-800 font-mono font-semibold text-right">
-                  Geral: Fernando ➔ Eduardo ➔ Luiz • Pinheiros: Fábio ➔ Sérgio ➔ Eduardo Reis ➔ Luiz Boreli
+                  Geral: Fernando ➔ Eduardo ➔ Luiz • Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli
                 </span>
               </div>
               <p className="text-xs text-slate-600">
                 Simule a <strong>Visão Geral</strong> ou entre exatamente na fila <strong>"Sua Vez"</strong> e equipe de cada diretor aprovador.
               </p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => onSimulateApprover?.('todos')}

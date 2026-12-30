@@ -107,7 +107,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const pendingByApprover = useMemo(() => {
     const map: Record<ApproverName, number> = {
       Fernando: 0,
-      Fabio: 0,
       Sergio: 0,
       Eduardo: 0,
       Luiz: 0,
@@ -125,7 +124,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const totalExecutiveApprovals =
     pendingByApprover.Fernando +
-    pendingByApprover.Fabio +
     pendingByApprover.Sergio +
     pendingByApprover.Eduardo +
     pendingByApprover.Luiz;
@@ -309,15 +307,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </option>
                     {ALL_APPROVERS.map((ap) => (
                       <option key={ap} value={ap}>
-                        {ap === 'Fabio'
-                          ? '1º Fábio (Pinheiros)'
-                          : ap === 'Sergio'
-                            ? '2º Sérgio (Pinheiros)'
-                            : ap === 'Fernando'
-                              ? '1º Fernando (Geral)'
-                              : ap === 'Eduardo'
-                                ? 'Eduardo Reis'
-                                : 'Luiz Boreli'}
+                        {ap === 'Sergio'
+                          ? '1º Sérgio (Pinheiros)'
+                          : ap === 'Fernando'
+                            ? '1º Fernando (Geral)'
+                            : ap === 'Eduardo'
+                              ? '2º Eduardo Reis'
+                              : '3º Luiz Boreli'}
                         {pendingByApprover[ap] > 0 ? ` (${pendingByApprover[ap]} pend.)` : ''}
                       </option>
                     ))}

@@ -5,9 +5,9 @@ import { requireAuth, requireRoles } from '../auth';
 const router = Router();
 router.use(requireAuth);
 
-const VALID_APPROVERS = ['Fernando', 'Fabio', 'Sergio', 'Eduardo', 'Luiz'] as const;
+const VALID_APPROVERS = ['Fernando', 'Sergio', 'Eduardo', 'Luiz'] as const;
 const DEFAULT_CHAIN: ApproverName[] = ['Fernando', 'Eduardo', 'Luiz'];
-const SAMSUNG_PINHEIROS_CHAIN: ApproverName[] = ['Fabio', 'Sergio', 'Eduardo', 'Luiz'];
+const SAMSUNG_PINHEIROS_CHAIN: ApproverName[] = ['Sergio', 'Eduardo', 'Luiz'];
 type ApproverName = (typeof VALID_APPROVERS)[number];
 
 interface ApproverAbsenceInfo {
@@ -22,7 +22,6 @@ type ApproverAbsenceConfig = Record<ApproverName, ApproverAbsenceInfo>;
 function buildDefaultConfig(): ApproverAbsenceConfig {
   return {
     Fernando: { absent: false },
-    Fabio: { absent: false },
     Sergio: { absent: false },
     Eduardo: { absent: false },
     Luiz: { absent: false },
