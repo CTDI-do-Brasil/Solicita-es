@@ -454,6 +454,16 @@ export function getSectorColor(sector: SectorType): {
         border: 'border-teal-300',
         accent: '#0d9488',
       };
+    case 'IH Manaus':
+      return {
+        badge: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+        tag: 'bg-indigo-600',
+        dot: 'bg-indigo-600',
+        bg: 'bg-indigo-100',
+        text: 'text-indigo-900',
+        border: 'border-indigo-300',
+        accent: '#4f46e5',
+      };
     default:
       return {
         badge: 'bg-slate-100 text-slate-800 border-slate-200',
@@ -711,6 +721,8 @@ export function getProjectColor(project?: ProjectType | string): {
       return getProjectColorByKey('sky');
     case 'CSP Manaus':
       return getProjectColorByKey('teal');
+    case 'IH Manaus':
+      return getProjectColorByKey('indigo');
     default: {
       // Cor consistente gerada automaticamente pelo nome para projetos customizados
       let hash = 0;

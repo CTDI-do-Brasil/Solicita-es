@@ -12,7 +12,8 @@ export type SectorType =
   | 'Diretor'
   | 'Diretoria'
   | 'CSP Pinheiros'
-  | 'CSP Manaus';
+  | 'CSP Manaus'
+  | 'IH Manaus';
 
 export const MAIN_DEPARTMENTS: SectorType[] = [
   'Produção',
@@ -29,7 +30,8 @@ export const MAIN_DEPARTMENTS: SectorType[] = [
 
 export const DEDICATED_OPERATION_SECTORS: SectorType[] = [
   'CSP Pinheiros',
-  'CSP Manaus'
+  'CSP Manaus',
+  'IH Manaus'
 ];
 
 export const ALL_SECTORS: SectorType[] = [

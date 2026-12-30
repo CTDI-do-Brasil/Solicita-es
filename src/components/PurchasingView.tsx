@@ -775,7 +775,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
             )}
           </div>
 
-          {/* OPERAÇÕES DEDICADAS (com menu completo próprio): CSP Pinheiros & CSP Manaus */}
+          {/* OPERAÇÕES DEDICADAS (com menu completo próprio): CSP Pinheiros, CSP Manaus & IH Manaus */}
           {DEDICATED_OPERATION_SECTORS.map((opSector) => {
             const opActiveCount = activeRequests.filter(r => r.sector === opSector).length;
             const opWaitingQuoteCount = waitingQuoteRequests.filter(r => r.sector === opSector).length;
@@ -792,7 +792,12 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
             const opColor = getSectorColor(opSector);
             const isSelected = selectedSector === opSector;
             const isExpanded = openDedicatedOpMenu === opSector || isSelected;
-            const isPinheiros = opSector === 'CSP Pinheiros';
+            const selectedCardClass =
+              opSector === 'CSP Pinheiros'
+                ? 'bg-sky-50/40 border-sky-300 ring-2 ring-sky-500'
+                : opSector === 'CSP Manaus'
+                  ? 'bg-teal-50/40 border-teal-300 ring-2 ring-teal-500'
+                  : 'bg-indigo-50/40 border-indigo-300 ring-2 ring-indigo-500';
 
             const selectOpTab = (
               tab: 'geral' | 'cotacao' | 'aprovadores' | 'liberadas' | 'compras_realizadas' | 'atrasadas' | 'pedidos_atrasados' | 'faturados' | 'dashboard'
@@ -809,9 +814,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 key={opSector}
                 className={`rounded-2xl border p-4 shadow-xs transition-all ${
                   isSelected
-                    ? isPinheiros
-                      ? 'bg-sky-50/40 border-sky-300 ring-2 ring-sky-500'
-                      : 'bg-teal-50/40 border-teal-300 ring-2 ring-teal-500'
+                    ? selectedCardClass
                     : 'bg-white border-slate-200 hover:border-slate-300'
                 }`}
               >

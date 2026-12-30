@@ -240,7 +240,8 @@ router.post('/', async (req: Request, res: Response) => {
     const now = new Date();
     const parsedQty = toNullableNumber(data.quantity);
     const reqSector = data.sector || '';
-    const isDedicatedOp = reqSector === 'CSP Pinheiros' || reqSector === 'CSP Manaus';
+    const isDedicatedOp =
+      reqSector === 'CSP Pinheiros' || reqSector === 'CSP Manaus' || reqSector === 'IH Manaus';
     const resolvedProject = isDedicatedOp ? reqSector : toNullableText(data.project);
     const values = [
       id,

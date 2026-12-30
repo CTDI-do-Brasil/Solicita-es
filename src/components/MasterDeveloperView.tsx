@@ -607,7 +607,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
               {ALL_SECTORS.length}
             </span>
             <span className="text-[11px] text-slate-400">
-              {MAIN_DEPARTMENTS.length} áreas + {DEDICATED_OPERATION_SECTORS.length} CSP + Compras
+              {MAIN_DEPARTMENTS.length} áreas + {DEDICATED_OPERATION_SECTORS.length} operações + Compras
             </span>
           </div>
 
