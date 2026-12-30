@@ -67,6 +67,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
   const isManagerOrMaster = currentUser.role === 'gestor' || currentUser.role === 'master';
   const [selectedSector, setSelectedSector] = useState<SectorType | 'Todos'>('Todos');
   const [sectorsMenuOpen, setSectorsMenuOpen] = useState(false);
+  const [openSamsungMenu, setOpenSamsungMenu] = useState<SectorType | null>(null);
   const [mobileNavMenuOpen, setMobileNavMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'geral' | 'cotacao' | 'aprovadores' | 'liberadas' | 'compras_realizadas' | 'atrasadas' | 'pedidos_atrasados' | 'faturados' | 'dashboard' | 'versoes'>('geral');
   const [searchQuery, setSearchQuery] = useState('');
@@ -333,26 +334,37 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
 
             {/* List of Navigation Tabs */}
             <nav className={`mt-3 space-y-1.5 ${mobileNavMenuOpen ? 'block' : 'hidden lg:block'}`} aria-label="Menu de Compras">
-              
+              {(() => {
+                const isMainMenuActive = !isDedicatedOperationSector(selectedSector);
+                const selectGlobalTab = (
+                  tab: 'geral' | 'cotacao' | 'aprovadores' | 'liberadas' | 'compras_realizadas' | 'atrasadas' | 'pedidos_atrasados' | 'faturados' | 'dashboard' | 'versoes'
+                ) => {
+                  if (isDedicatedOperationSector(selectedSector)) {
+                    setSelectedSector('Todos');
+                  }
+                  setOpenSamsungMenu(null);
+                  setActiveTab(tab);
+                  setMobileNavMenuOpen(false);
+                };
+
+                return (
+                  <>
               {/* Solicitações em Aberto */}
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab('geral');
-                  setMobileNavMenuOpen(false);
-                }}
+                onClick={() => selectGlobalTab('geral')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                  activeTab === 'geral'
+                  isMainMenuActive && activeTab === 'geral'
                     ? 'bg-slate-900 text-white font-bold border-slate-900 shadow-xs'
                     : 'text-slate-700 hover:bg-slate-100 border-transparent font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Layers className={`w-4 h-4 shrink-0 ${activeTab === 'geral' ? 'text-amber-400' : 'text-slate-400'}`} />
+                  <Layers className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'geral' ? 'text-amber-400' : 'text-slate-400'}`} />
                   <span className="truncate">Solicitações em Aberto</span>
                 </div>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                  activeTab === 'geral' ? 'bg-slate-800 text-amber-300' : 'bg-slate-100 text-slate-600'
+                  isMainMenuActive && activeTab === 'geral' ? 'bg-slate-800 text-amber-300' : 'bg-slate-100 text-slate-600'
                 }`}>
                   {activeRequests.length}
                 </span>
@@ -362,22 +374,19 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               <button
                 type="button"
                 id="purchasing-tab-cotacao"
-                onClick={() => {
-                  setActiveTab('cotacao');
-                  setMobileNavMenuOpen(false);
-                }}
+                onClick={() => selectGlobalTab('cotacao')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                  activeTab === 'cotacao'
+                  isMainMenuActive && activeTab === 'cotacao'
                     ? 'bg-amber-600 text-white font-bold border-amber-600 shadow-xs'
                     : 'text-slate-700 hover:bg-amber-50 hover:text-amber-900 border-transparent font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Clock className={`w-4 h-4 shrink-0 ${activeTab === 'cotacao' ? 'text-white' : 'text-amber-600'}`} />
+                  <Clock className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'cotacao' ? 'text-white' : 'text-amber-600'}`} />
                   <span className="truncate">Aguardando Cotação</span>
                 </div>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                  activeTab === 'cotacao' ? 'bg-amber-700 text-amber-100' : 'bg-amber-100 text-amber-900'
+                  isMainMenuActive && activeTab === 'cotacao' ? 'bg-amber-700 text-amber-100' : 'bg-amber-100 text-amber-900'
                 }`}>
                   {waitingQuoteRequests.length}
                 </span>
@@ -387,22 +396,19 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               <button
                 type="button"
                 id="purchasing-tab-aprovadores"
-                onClick={() => {
-                  setActiveTab('aprovadores');
-                  setMobileNavMenuOpen(false);
-                }}
+                onClick={() => selectGlobalTab('aprovadores')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                  activeTab === 'aprovadores'
+                  isMainMenuActive && activeTab === 'aprovadores'
                     ? 'bg-purple-700 text-white font-bold border-purple-700 shadow-xs'
                     : 'text-slate-700 hover:bg-purple-50 hover:text-purple-900 border-transparent font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <ShieldCheck className={`w-4 h-4 shrink-0 ${activeTab === 'aprovadores' ? 'text-white' : 'text-purple-600'}`} />
+                  <ShieldCheck className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'aprovadores' ? 'text-white' : 'text-purple-600'}`} />
                   <span className="truncate">Em Aprovação</span>
                 </div>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                  activeTab === 'aprovadores' ? 'bg-purple-800 text-purple-100' : 'bg-purple-100 text-purple-900'
+                  isMainMenuActive && activeTab === 'aprovadores' ? 'bg-purple-800 text-purple-100' : 'bg-purple-100 text-purple-900'
                 }`}>
                   {approversCount}
                 </span>
@@ -412,22 +418,19 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               <button
                 type="button"
                 id="purchasing-tab-liberadas"
-                onClick={() => {
-                  setActiveTab('liberadas');
-                  setMobileNavMenuOpen(false);
-                }}
+                onClick={() => selectGlobalTab('liberadas')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                  activeTab === 'liberadas'
+                  isMainMenuActive && activeTab === 'liberadas'
                     ? 'bg-emerald-700 text-white font-bold border-emerald-700 shadow-xs'
                     : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 border-transparent font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <CheckCircle2 className={`w-4 h-4 shrink-0 ${activeTab === 'liberadas' ? 'text-white' : 'text-emerald-600'}`} />
+                  <CheckCircle2 className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'liberadas' ? 'text-white' : 'text-emerald-600'}`} />
                   <span className="truncate">Liberadas para Compra</span>
                 </div>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                  activeTab === 'liberadas' ? 'bg-emerald-800 text-emerald-100' : 'bg-emerald-100 text-emerald-800'
+                  isMainMenuActive && activeTab === 'liberadas' ? 'bg-emerald-800 text-emerald-100' : 'bg-emerald-100 text-emerald-800'
                 }`}>
                   {releasedRequests.length}
                 </span>
@@ -437,22 +440,19 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               <button
                 type="button"
                 id="purchasing-tab-compras-realizadas"
-                onClick={() => {
-                  setActiveTab('compras_realizadas');
-                  setMobileNavMenuOpen(false);
-                }}
+                onClick={() => selectGlobalTab('compras_realizadas')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                  activeTab === 'compras_realizadas'
+                  isMainMenuActive && activeTab === 'compras_realizadas'
                     ? 'bg-cyan-700 text-white font-bold border-cyan-700 shadow-xs'
                     : 'text-slate-700 hover:bg-cyan-50 hover:text-cyan-900 border-transparent font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <ShoppingCart className={`w-4 h-4 shrink-0 ${activeTab === 'compras_realizadas' ? 'text-white' : 'text-cyan-600'}`} />
+                  <ShoppingCart className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'compras_realizadas' ? 'text-white' : 'text-cyan-600'}`} />
                   <span className="truncate">Compras Realizadas</span>
                 </div>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                  activeTab === 'compras_realizadas' ? 'bg-cyan-800 text-cyan-100' : 'bg-cyan-100 text-cyan-900'
+                  isMainMenuActive && activeTab === 'compras_realizadas' ? 'bg-cyan-800 text-cyan-100' : 'bg-cyan-100 text-cyan-900'
                 }`}>
                   {purchasedRequests.length}
                 </span>
@@ -462,29 +462,26 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               <button
                 type="button"
                 id="purchasing-tab-atrasadas"
-                onClick={() => {
-                  setActiveTab('atrasadas');
-                  setMobileNavMenuOpen(false);
-                }}
+                onClick={() => selectGlobalTab('atrasadas')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                  activeTab === 'atrasadas'
+                  isMainMenuActive && activeTab === 'atrasadas'
                     ? 'bg-rose-700 text-white font-bold border-rose-700 shadow-xs'
                     : 'text-slate-700 hover:bg-rose-50 hover:text-rose-800 border-transparent font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <AlertTriangle className={`w-4 h-4 shrink-0 ${activeTab === 'atrasadas' ? 'text-white' : 'text-rose-600'}`} />
+                  <AlertTriangle className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'atrasadas' ? 'text-white' : 'text-rose-600'}`} />
                   <span className="truncate">Solicitações em Atraso (+48h)</span>
                 </div>
                 {delayedRequests.length > 0 ? (
                   <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                    activeTab === 'atrasadas' ? 'bg-rose-900 text-rose-100' : 'bg-rose-600 text-white animate-pulse'
+                    isMainMenuActive && activeTab === 'atrasadas' ? 'bg-rose-900 text-rose-100' : 'bg-rose-600 text-white animate-pulse'
                   }`}>
                     {delayedRequests.length}
                   </span>
                 ) : (
                   <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono shrink-0 ${
-                    activeTab === 'atrasadas' ? 'bg-rose-800 text-rose-200' : 'bg-slate-100 text-slate-600'
+                    isMainMenuActive && activeTab === 'atrasadas' ? 'bg-rose-800 text-rose-200' : 'bg-slate-100 text-slate-600'
                   }`}>
                     0
                   </span>
@@ -495,29 +492,26 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               <button
                 type="button"
                 id="purchasing-tab-pedidos-atrasados"
-                onClick={() => {
-                  setActiveTab('pedidos_atrasados');
-                  setMobileNavMenuOpen(false);
-                }}
+                onClick={() => selectGlobalTab('pedidos_atrasados')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                  activeTab === 'pedidos_atrasados'
+                  isMainMenuActive && activeTab === 'pedidos_atrasados'
                     ? 'bg-rose-800 text-white font-bold border-rose-800 shadow-xs'
                     : 'text-slate-700 hover:bg-rose-50 hover:text-rose-900 border-transparent font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <PackageX className={`w-4 h-4 shrink-0 ${activeTab === 'pedidos_atrasados' ? 'text-white' : 'text-rose-600'}`} />
+                  <PackageX className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'pedidos_atrasados' ? 'text-white' : 'text-rose-600'}`} />
                   <span className="truncate">Pedidos em Atraso</span>
                 </div>
                 {delayedOrders.length > 0 ? (
                   <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                    activeTab === 'pedidos_atrasados' ? 'bg-rose-950 text-rose-100' : 'bg-rose-600 text-white animate-pulse'
+                    isMainMenuActive && activeTab === 'pedidos_atrasados' ? 'bg-rose-950 text-rose-100' : 'bg-rose-600 text-white animate-pulse'
                   }`}>
                     {delayedOrders.length}
                   </span>
                 ) : (
                   <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono shrink-0 ${
-                    activeTab === 'pedidos_atrasados' ? 'bg-rose-900 text-rose-200' : 'bg-slate-100 text-slate-600'
+                    isMainMenuActive && activeTab === 'pedidos_atrasados' ? 'bg-rose-900 text-rose-200' : 'bg-slate-100 text-slate-600'
                   }`}>
                     0
                   </span>
@@ -528,22 +522,19 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               <button
                 type="button"
                 id="purchasing-tab-historico"
-                onClick={() => {
-                  setActiveTab('faturados');
-                  setMobileNavMenuOpen(false);
-                }}
+                onClick={() => selectGlobalTab('faturados')}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                  activeTab === 'faturados'
+                  isMainMenuActive && activeTab === 'faturados'
                     ? 'bg-slate-900 text-white font-bold border-slate-900 shadow-xs'
                     : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 border-transparent font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <History className={`w-4 h-4 shrink-0 ${activeTab === 'faturados' ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                  <History className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'faturados' ? 'text-emerald-400' : 'text-emerald-600'}`} />
                   <span className="truncate">Histórico de Compras</span>
                 </div>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                  activeTab === 'faturados' ? 'bg-emerald-900 text-emerald-200' : 'bg-emerald-100 text-emerald-800'
+                  isMainMenuActive && activeTab === 'faturados' ? 'bg-emerald-900 text-emerald-200' : 'bg-emerald-100 text-emerald-800'
                 }`}>
                   {historyRequests.length}
                 </span>
@@ -553,18 +544,15 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
               {isManagerOrMaster && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveTab('dashboard');
-                    setMobileNavMenuOpen(false);
-                  }}
+                  onClick={() => selectGlobalTab('dashboard')}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                    activeTab === 'dashboard'
+                    isMainMenuActive && activeTab === 'dashboard'
                       ? 'bg-indigo-700 text-white font-bold border-indigo-700 shadow-xs'
                       : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-800 border-transparent font-medium'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <BarChart3 className={`w-4 h-4 shrink-0 ${activeTab === 'dashboard' ? 'text-white' : 'text-indigo-600'}`} />
+                    <BarChart3 className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'dashboard' ? 'text-white' : 'text-indigo-600'}`} />
                     <span className="truncate">Dashboard Consolidado</span>
                   </div>
                 </button>
@@ -575,18 +563,15 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 <button
                   type="button"
                   id="purchasing-tab-versoes"
-                  onClick={() => {
-                    setActiveTab('versoes');
-                    setMobileNavMenuOpen(false);
-                  }}
+                  onClick={() => selectGlobalTab('versoes')}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer border ${
-                    activeTab === 'versoes'
+                    isMainMenuActive && activeTab === 'versoes'
                       ? 'bg-slate-900 text-white font-bold border-slate-900 shadow-xs'
                       : 'text-slate-700 hover:bg-slate-100 border-transparent font-medium'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <GitBranch className={`w-4 h-4 shrink-0 ${activeTab === 'versoes' ? 'text-amber-400' : 'text-slate-500'}`} />
+                    <GitBranch className={`w-4 h-4 shrink-0 ${isMainMenuActive && activeTab === 'versoes' ? 'text-amber-400' : 'text-slate-500'}`} />
                     <span className="truncate">Controle de Versões</span>
                   </div>
                   <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-900 font-bold rounded shrink-0">
@@ -594,7 +579,9 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                   </span>
                 </button>
               )}
-
+                  </>
+                );
+              })()}
             </nav>
           </div>
 
@@ -685,6 +672,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 type="button"
                 onClick={() => {
                   setSelectedSector('Todos');
+                  setOpenSamsungMenu(null);
                   setSectorsMenuOpen(false);
                 }}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
@@ -717,6 +705,7 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                       key={sec}
                       onClick={() => {
                         setSelectedSector(sec);
+                        setOpenSamsungMenu(null);
                         setSectorsMenuOpen(false);
                       }}
                       className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all border cursor-pointer ${
@@ -786,12 +775,34 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
             )}
           </div>
 
-          {/* OPERAÇÕES DEDICADAS (sem sub-departamentos): Samsung Pinheiros & Samsung Manaus */}
+          {/* OPERAÇÕES DEDICADAS (com menu completo próprio): Samsung Pinheiros & Samsung Manaus */}
           {DEDICATED_OPERATION_SECTORS.map((opSector) => {
-            const opCount = tabSourceList.filter(r => r.sector === opSector).length;
+            const opActiveCount = activeRequests.filter(r => r.sector === opSector).length;
+            const opWaitingQuoteCount = waitingQuoteRequests.filter(r => r.sector === opSector).length;
+            const opApproversCount = allRequests.filter(r => r.sector === opSector && isRequestInApproval(r)).length;
+            const opReleasedCount = releasedRequests.filter(r => r.sector === opSector).length;
+            const opPurchasedCount = purchasedRequests.filter(r => r.sector === opSector).length;
+            const opDelayedCount = delayedRequests.filter(r => r.sector === opSector).length;
+            const opDelayedOrdersCount = delayedOrders.filter(r => r.sector === opSector).length;
+            const opHistoryCount = historyRequests.filter(r => r.sector === opSector).length;
+            const opTotalSpent = allRequests
+              .filter(r => r.sector === opSector && isPurchaseCompletedForBilling(r))
+              .reduce((acc, r) => acc + (r.totalPrice || 0), 0);
+
             const opColor = getSectorColor(opSector);
             const isSelected = selectedSector === opSector;
+            const isExpanded = openSamsungMenu === opSector || isSelected;
             const isPinheiros = opSector === 'Samsung Pinheiros';
+
+            const selectOpTab = (
+              tab: 'geral' | 'cotacao' | 'aprovadores' | 'liberadas' | 'compras_realizadas' | 'atrasadas' | 'pedidos_atrasados' | 'faturados' | 'dashboard'
+            ) => {
+              setSelectedSector(opSector);
+              setOpenSamsungMenu(opSector);
+              setSectorsMenuOpen(false);
+              setActiveTab(tab);
+              setMobileNavMenuOpen(false);
+            };
 
             return (
               <div
@@ -799,18 +810,31 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 className={`rounded-2xl border p-4 shadow-xs transition-all ${
                   isSelected
                     ? isPinheiros
-                      ? 'bg-sky-50/70 border-sky-300 ring-2 ring-sky-500'
-                      : 'bg-teal-50/70 border-teal-300 ring-2 ring-teal-500'
+                      ? 'bg-sky-50/40 border-sky-300 ring-2 ring-sky-500'
+                      : 'bg-teal-50/40 border-teal-300 ring-2 ring-teal-500'
                     : 'bg-white border-slate-200 hover:border-slate-300'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                {/* Header clicável para expandir/recolher o menu da operação */}
+                <div className={`flex items-center justify-between gap-2 ${isExpanded ? 'pb-3 border-b border-slate-200/80' : ''}`}>
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedSector(prev => (prev === opSector ? 'Todos' : opSector));
-                      setSectorsMenuOpen(false);
+                      if (isExpanded) {
+                        setOpenSamsungMenu(null);
+                        if (isSelected) {
+                          setSelectedSector('Todos');
+                        }
+                      } else {
+                        setOpenSamsungMenu(opSector);
+                        setSelectedSector(opSector);
+                        setSectorsMenuOpen(false);
+                        if (activeTab === 'versoes') {
+                          setActiveTab('geral');
+                        }
+                      }
                     }}
+                    aria-expanded={isExpanded}
                     className="flex-1 flex items-center justify-between gap-2 text-left rounded-xl p-1 -m-1 hover:bg-slate-50/80 transition-colors cursor-pointer min-w-0"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -829,23 +853,31 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                       </div>
                     </div>
 
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
-                        isSelected
-                          ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
-                          : opCount > 0
-                            ? `${opColor.badge} border`
-                            : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {opCount}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
+                          isSelected
+                            ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
+                            : opActiveCount > 0
+                              ? `${opColor.badge} border`
+                              : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {opActiveCount}
+                      </span>
+                      <span className="p-1 rounded-lg text-slate-500">
+                        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      </span>
+                    </div>
                   </button>
 
                   {isSelected && (
                     <button
                       type="button"
-                      onClick={() => setSelectedSector('Todos')}
+                      onClick={() => {
+                        setSelectedSector('Todos');
+                        setOpenSamsungMenu(null);
+                      }}
                       className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-white/80 transition-colors cursor-pointer shrink-0"
                       title={`Limpar filtro de ${opSector}`}
                     >
@@ -854,30 +886,231 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                   )}
                 </div>
 
-                {isSelected && (
-                  <div className="mt-3 pt-3 border-t border-slate-200/80 space-y-2">
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="bg-white p-2 rounded-lg border border-slate-200">
-                        <span className="text-[10px] text-slate-500 block">Em Aberto</span>
-                        <span className="text-sm font-bold text-slate-900">{selectedSectorActiveRequests.length}</span>
-                      </div>
-                      <div className="bg-white p-2 rounded-lg border border-slate-200">
-                        <span className="text-[10px] text-slate-500 block">Comprados</span>
-                        <span className="text-sm font-bold text-emerald-700">{selectedSectorPurchasedOrHistoryRequests.length}</span>
-                      </div>
-                    </div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-200 flex items-center justify-between">
-                      <span className="text-[10px] text-slate-500">Total Gasto (Histórico)</span>
-                      <span className="text-xs font-bold text-emerald-700">{formatCurrency(selectedSectorTotalSpent)}</span>
-                    </div>
+                {/* Menu de Compras dedicado da operação (Foto 2) */}
+                {isExpanded && (
+                  <nav className="mt-3 space-y-1.5" aria-label={`Menu de Compras - ${opSector}`}>
+                    {/* Solicitações em Aberto */}
                     <button
                       type="button"
-                      onClick={() => setSelectedSector('Todos')}
-                      className="w-full text-center py-1 text-[11px] text-slate-700 hover:text-slate-950 font-semibold hover:bg-white rounded-md transition-colors cursor-pointer"
+                      onClick={() => selectOpTab('geral')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                        isSelected && activeTab === 'geral'
+                          ? 'bg-slate-900 text-white font-bold border-slate-900 shadow-xs'
+                          : 'bg-white/80 text-slate-700 hover:bg-slate-100 border-transparent font-medium'
+                      }`}
                     >
-                      Limpar filtro
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Layers className={`w-4 h-4 shrink-0 ${isSelected && activeTab === 'geral' ? 'text-amber-400' : 'text-slate-400'}`} />
+                        <span className="truncate">Solicitações em Aberto</span>
+                      </div>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                        isSelected && activeTab === 'geral' ? 'bg-slate-800 text-amber-300' : 'bg-slate-100 text-slate-600'
+                      }`}>
+                        {opActiveCount}
+                      </span>
                     </button>
-                  </div>
+
+                    {/* Aguardando Cotação */}
+                    <button
+                      type="button"
+                      onClick={() => selectOpTab('cotacao')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                        isSelected && activeTab === 'cotacao'
+                          ? 'bg-amber-600 text-white font-bold border-amber-600 shadow-xs'
+                          : 'bg-white/80 text-slate-700 hover:bg-amber-50 hover:text-amber-900 border-transparent font-medium'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Clock className={`w-4 h-4 shrink-0 ${isSelected && activeTab === 'cotacao' ? 'text-white' : 'text-amber-600'}`} />
+                        <span className="truncate">Aguardando Cotação</span>
+                      </div>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                        isSelected && activeTab === 'cotacao' ? 'bg-amber-700 text-amber-100' : 'bg-amber-100 text-amber-900'
+                      }`}>
+                        {opWaitingQuoteCount}
+                      </span>
+                    </button>
+
+                    {/* Em Aprovação */}
+                    <button
+                      type="button"
+                      onClick={() => selectOpTab('aprovadores')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                        isSelected && activeTab === 'aprovadores'
+                          ? 'bg-purple-700 text-white font-bold border-purple-700 shadow-xs'
+                          : 'bg-white/80 text-slate-700 hover:bg-purple-50 hover:text-purple-900 border-transparent font-medium'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <ShieldCheck className={`w-4 h-4 shrink-0 ${isSelected && activeTab === 'aprovadores' ? 'text-white' : 'text-purple-600'}`} />
+                        <span className="truncate">Em Aprovação</span>
+                      </div>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                        isSelected && activeTab === 'aprovadores' ? 'bg-purple-800 text-purple-100' : 'bg-purple-100 text-purple-900'
+                      }`}>
+                        {opApproversCount}
+                      </span>
+                    </button>
+
+                    {/* Liberadas para Compra */}
+                    <button
+                      type="button"
+                      onClick={() => selectOpTab('liberadas')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                        isSelected && activeTab === 'liberadas'
+                          ? 'bg-emerald-700 text-white font-bold border-emerald-700 shadow-xs'
+                          : 'bg-white/80 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 border-transparent font-medium'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CheckCircle2 className={`w-4 h-4 shrink-0 ${isSelected && activeTab === 'liberadas' ? 'text-white' : 'text-emerald-600'}`} />
+                        <span className="truncate">Liberadas para Compra</span>
+                      </div>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                        isSelected && activeTab === 'liberadas' ? 'bg-emerald-800 text-emerald-100' : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {opReleasedCount}
+                      </span>
+                    </button>
+
+                    {/* Compras Realizadas */}
+                    <button
+                      type="button"
+                      onClick={() => selectOpTab('compras_realizadas')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                        isSelected && activeTab === 'compras_realizadas'
+                          ? 'bg-cyan-700 text-white font-bold border-cyan-700 shadow-xs'
+                          : 'bg-white/80 text-slate-700 hover:bg-cyan-50 hover:text-cyan-900 border-transparent font-medium'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <ShoppingCart className={`w-4 h-4 shrink-0 ${isSelected && activeTab === 'compras_realizadas' ? 'text-white' : 'text-cyan-600'}`} />
+                        <span className="truncate">Compras Realizadas</span>
+                      </div>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                        isSelected && activeTab === 'compras_realizadas' ? 'bg-cyan-800 text-cyan-100' : 'bg-cyan-100 text-cyan-900'
+                      }`}>
+                        {opPurchasedCount}
+                      </span>
+                    </button>
+
+                    {/* Solicitações em Atraso (+48h) */}
+                    <button
+                      type="button"
+                      onClick={() => selectOpTab('atrasadas')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                        isSelected && activeTab === 'atrasadas'
+                          ? 'bg-rose-700 text-white font-bold border-rose-700 shadow-xs'
+                          : 'bg-white/80 text-slate-700 hover:bg-rose-50 hover:text-rose-800 border-transparent font-medium'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AlertTriangle className={`w-4 h-4 shrink-0 ${isSelected && activeTab === 'atrasadas' ? 'text-white' : 'text-rose-600'}`} />
+                        <span className="truncate">Solicitações em Atraso (+48h)</span>
+                      </div>
+                      {opDelayedCount > 0 ? (
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                          isSelected && activeTab === 'atrasadas' ? 'bg-rose-900 text-rose-100' : 'bg-rose-600 text-white animate-pulse'
+                        }`}>
+                          {opDelayedCount}
+                        </span>
+                      ) : (
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono shrink-0 ${
+                          isSelected && activeTab === 'atrasadas' ? 'bg-rose-800 text-rose-200' : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          0
+                        </span>
+                      )}
+                    </button>
+
+                    {/* Pedidos em Atraso */}
+                    <button
+                      type="button"
+                      onClick={() => selectOpTab('pedidos_atrasados')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                        isSelected && activeTab === 'pedidos_atrasados'
+                          ? 'bg-rose-800 text-white font-bold border-rose-800 shadow-xs'
+                          : 'bg-white/80 text-slate-700 hover:bg-rose-50 hover:text-rose-900 border-transparent font-medium'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <PackageX className={`w-4 h-4 shrink-0 ${isSelected && activeTab === 'pedidos_atrasados' ? 'text-white' : 'text-rose-600'}`} />
+                        <span className="truncate">Pedidos em Atraso</span>
+                      </div>
+                      {opDelayedOrdersCount > 0 ? (
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                          isSelected && activeTab === 'pedidos_atrasados' ? 'bg-rose-950 text-rose-100' : 'bg-rose-600 text-white animate-pulse'
+                        }`}>
+                          {opDelayedOrdersCount}
+                        </span>
+                      ) : (
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono shrink-0 ${
+                          isSelected && activeTab === 'pedidos_atrasados' ? 'bg-rose-900 text-rose-200' : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          0
+                        </span>
+                      )}
+                    </button>
+
+                    {/* Histórico de Compras */}
+                    <button
+                      type="button"
+                      onClick={() => selectOpTab('faturados')}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                        isSelected && activeTab === 'faturados'
+                          ? 'bg-slate-900 text-white font-bold border-slate-900 shadow-xs'
+                          : 'bg-white/80 text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 border-transparent font-medium'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <History className={`w-4 h-4 shrink-0 ${isSelected && activeTab === 'faturados' ? 'text-emerald-400' : 'text-emerald-600'}`} />
+                        <span className="truncate">Histórico de Compras</span>
+                      </div>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold shrink-0 ${
+                        isSelected && activeTab === 'faturados' ? 'bg-emerald-900 text-emerald-200' : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {opHistoryCount}
+                      </span>
+                    </button>
+
+                    {/* Dashboard Consolidado (Gestor / Master) */}
+                    {isManagerOrMaster && (
+                      <button
+                        type="button"
+                        onClick={() => selectOpTab('dashboard')}
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer border ${
+                          isSelected && activeTab === 'dashboard'
+                            ? 'bg-indigo-700 text-white font-bold border-indigo-700 shadow-xs'
+                            : 'bg-white/80 text-slate-700 hover:bg-indigo-50 hover:text-indigo-800 border-transparent font-medium'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <BarChart3 className={`w-4 h-4 shrink-0 ${isSelected && activeTab === 'dashboard' ? 'text-white' : 'text-indigo-600'}`} />
+                          <span className="truncate">Dashboard Consolidado</span>
+                        </div>
+                      </button>
+                    )}
+
+                    {/* Resumo compacto de gasto e botão limpar filtro */}
+                    <div className="pt-2 mt-2 border-t border-slate-200/80 space-y-1.5">
+                      <div className="bg-white px-3 py-2 rounded-xl border border-slate-200 flex items-center justify-between text-[11px]">
+                        <span className="text-slate-500">Total Gasto (Histórico)</span>
+                        <span className="font-bold text-emerald-700 font-mono">{formatCurrency(opTotalSpent)}</span>
+                      </div>
+                      {isSelected && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedSector('Todos');
+                            setOpenSamsungMenu(null);
+                          }}
+                          className="w-full text-center py-1 text-[11px] text-slate-700 hover:text-slate-950 font-semibold hover:bg-white rounded-lg transition-colors cursor-pointer"
+                        >
+                          Limpar filtro
+                        </button>
+                      )}
+                    </div>
+                  </nav>
                 )}
               </div>
             );
@@ -925,7 +1158,10 @@ export const PurchasingView: React.FC<PurchasingViewProps> = ({
                 <span>Área: {selectedSector}</span>
                 <button
                   type="button"
-                  onClick={() => setSelectedSector('Todos')}
+                  onClick={() => {
+                    setSelectedSector('Todos');
+                    setOpenSamsungMenu(null);
+                  }}
                   className="ml-1 text-cyan-700 hover:text-cyan-950 transition-colors"
                   title="Limpar filtro de área"
                 >
