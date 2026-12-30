@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, PurchaseRequest, PurchaseOrderStatus, ProductQuote, RequestItem, PAYMENT_METHODS, InvoiceAttachment } from '../types';
+import { User, PurchaseRequest, PurchaseOrderStatus, ProductQuote, RequestItem, PAYMENT_METHODS, InvoiceAttachment, isCspApprovalSector } from '../types';
 import { storage } from '../storage';
 import { api } from '../services/api';
 import { formatCurrency, formatDate, getSectorColor, getRequestPurchaseReleaseInfo, getPurchaseStatusInfo, normalizeExternalUrl, isApprovalChainCompleted, getApprovalChainForRequest, getApproverDisplayName } from '../utils';
@@ -1033,10 +1033,10 @@ export const PurchasingActionModal: React.FC<PurchasingActionModalProps> = ({
                             {status === 'em_aprovacao'
                               ? `Na alçada (${getApprovalChainForRequest(request)
                                   .filter(n => !storage.getApproverAbsenceConfig()[n]?.absent)
-                                  .map(n => getApproverDisplayName(n, request.sector === 'CSP Pinheiros'))
+                                  .map(n => getApproverDisplayName(n, isCspApprovalSector(request.sector)))
                                   .join(' ➔ ')})`
                               : `Ao clicar em "Enviar p/ Aprovadores" (${getApprovalChainForRequest(request)
-                                  .map(n => getApproverDisplayName(n, request.sector === 'CSP Pinheiros'))
+                                  .map(n => getApproverDisplayName(n, isCspApprovalSector(request.sector)))
                                   .join(' ➔ ')})`}
                           </div>
                         </div>

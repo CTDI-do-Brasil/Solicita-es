@@ -1,4 +1,4 @@
-import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, isDedicatedOperationSector, ProjectType, ProjectItem, ProjectColorKey, DEFAULT_PROJECTS, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, APPROVAL_CHAIN, CSP_PINHEIROS_APPROVAL_CHAIN, ALL_APPROVERS, getApprovalChainForSector, ApproverAbsenceConfig, ApproverStepState, ProductQuote, RequestItem, InvoiceAttachment } from './types';
+import { User, UserRole, PurchaseRequest, SectorType, ALL_SECTORS, isDedicatedOperationSector, isCspApprovalSector, CSP_APPROVAL_SECTORS, ProjectType, ProjectItem, ProjectColorKey, DEFAULT_PROJECTS, ALL_PROJECTS, PurchaseOrderStatus, PurchaseApprovals, AppVersionRelease, VersionReviewer, ApproverName, APPROVAL_CHAIN, CSP_APPROVAL_CHAIN, ALL_APPROVERS, getApprovalChainForSector, ApproverAbsenceConfig, ApproverStepState, ProductQuote, RequestItem, InvoiceAttachment } from './types';
 import { INITIAL_USERS, INITIAL_REQUESTS, MASTER_USER, DEMO_USERS, DEMO_REQUESTS } from './mockData';
 import { api } from './services/api';
 import { isLocalEnvironment, hasFirstActiveApproverDecided, syncProjectColorRegistry, pickAutoProjectColor, getApprovalChainForRequest, getApproverStepKey, getApproverDisplayName, getApproverStepState } from './utils';
@@ -1032,7 +1032,7 @@ export const storage = {
       } else if (candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
         const curLabel = getApproverDisplayName(
           candidateApprovals.currentApprover,
-          all[index].sector === 'CSP Pinheiros'
+          isCspApprovalSector(all[index].sector)
         );
         candidateApprovals.history = [
           ...(candidateApprovals.history || []),
@@ -1138,7 +1138,7 @@ export const storage = {
       } else if (candidateApprovals.currentApprover !== 'concluido' && candidateApprovals.currentApprover !== 'reprovado') {
         const curLabel = getApproverDisplayName(
           candidateApprovals.currentApprover,
-          all[index].sector === 'CSP Pinheiros'
+          isCspApprovalSector(all[index].sector)
         );
         candidateApprovals.history = [
           ...(candidateApprovals.history || []),
@@ -1446,7 +1446,7 @@ export const storage = {
     if (!completed && nextApprovals.currentApprover !== 'concluido' && nextApprovals.currentApprover !== 'reprovado') {
       const curLabel = getApproverDisplayName(
         nextApprovals.currentApprover,
-        req.sector === 'CSP Pinheiros'
+        isCspApprovalSector(req.sector)
       );
       nextApprovals.history = [
         ...(nextApprovals.history || []),
@@ -1511,8 +1511,8 @@ export const storage = {
 
     const stepNumber = approverIdx + 1;
     const isFinalStep = approverIdx === chain.length - 1;
-    const isPinheiros = req.sector === 'CSP Pinheiros';
-    const displayName = getApproverDisplayName(approverName, isPinheiros);
+    const isCspOp = isCspApprovalSector(req.sector);
+    const displayName = getApproverDisplayName(approverName, isCspOp);
     const stepKey = getApproverStepKey(approverName);
 
     ap[stepKey] = {
@@ -1623,8 +1623,8 @@ export const storage = {
     };
 
     const activeDefaultCount = APPROVAL_CHAIN.filter(name => !nextConfig[name].absent).length;
-    const activePinheirosCount = CSP_PINHEIROS_APPROVAL_CHAIN.filter(name => !nextConfig[name].absent).length;
-    if (activeDefaultCount === 0 || activePinheirosCount === 0) {
+    const activeCspCount = CSP_APPROVAL_CHAIN.filter(name => !nextConfig[name].absent).length;
+    if (activeDefaultCount === 0 || activeCspCount === 0) {
       return {
         ok: false,
         error: 'Pelo menos 1 aprovador deve permanecer ativo em cada esteira de aprovação.',
@@ -2676,7 +2676,7 @@ export const storage = {
       ? targetApprover
       : chain[0];
     const targetIdx = chain.indexOf(effectiveTarget);
-    const isPinheiros = req.sector === 'CSP Pinheiros';
+    const isCspOp = isCspApprovalSector(req.sector);
 
     const { approvals } = buildFreshApprovalsObject(req.sector, buyerName, now, []);
     approvals.currentApprover = effectiveTarget;
@@ -2684,7 +2684,7 @@ export const storage = {
     for (let i = 0; i < chain.length; i++) {
       const stepName = chain[i];
       const stepKey = getApproverStepKey(stepName);
-      const displayName = getApproverDisplayName(stepName, isPinheiros);
+      const displayName = getApproverDisplayName(stepName, isCspOp);
       if (i < targetIdx) {
         approvals[stepKey] = {
           status: 'aprovado',
@@ -2744,12 +2744,12 @@ export const storage = {
     sector?: SectorType
   ): PurchaseRequest {
     const all = this.getAllRequests();
-    const isPinheirosOnlyApprover = targetApprover === 'Sergio';
-    const standardSectors = ALL_SECTORS.filter(s => s !== 'CSP Pinheiros');
+    const isCspOnlyApprover = targetApprover === 'Sergio';
+    const standardSectors = ALL_SECTORS.filter(s => !isCspApprovalSector(s));
     const chosenSector: SectorType =
       sector ||
-      (isPinheirosOnlyApprover
-        ? 'CSP Pinheiros'
+      (isCspOnlyApprover
+        ? CSP_APPROVAL_SECTORS[all.length % CSP_APPROVAL_SECTORS.length]
         : targetApprover === 'Fernando'
           ? standardSectors[all.length % standardSectors.length] || 'Financeiro'
           : ALL_SECTORS[all.length % ALL_SECTORS.length] || 'Financeiro');

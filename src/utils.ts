@@ -1,4 +1,4 @@
-import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, ProjectColorKey, ProjectItem, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, CSP_PINHEIROS_APPROVAL_CHAIN, ALL_APPROVERS, getApprovalChainForSector, isValidApproverName, PurchaseApprovals, ApproverStepState } from './types';
+import { PurchaseOrderStatus, ManagerApprovalStatus, SectorType, ProjectType, ProjectColorKey, ProjectItem, User, PurchaseRequest, ApproverName, APPROVAL_CHAIN, CSP_APPROVAL_CHAIN, isCspApprovalSector, ALL_APPROVERS, getApprovalChainForSector, isValidApproverName, PurchaseApprovals, ApproverStepState } from './types';
 
 export function formatCurrency(value?: number | null): string {
   if (value === undefined || value === null || typeof value !== 'number' || !Number.isFinite(value)) {
@@ -214,7 +214,7 @@ export function getLatestRequestStatusInfo(req: PurchaseRequest): {
   if (req.purchaseStatus === 'em_aprovacao') {
     const cur = req.approvals?.currentApprover;
     if (isValidApproverName(cur)) {
-      const displayCur = getApproverDisplayName(cur, req.sector === 'CSP Pinheiros');
+      const displayCur = getApproverDisplayName(cur, isCspApprovalSector(req.sector));
       return {
         label: `Aguardando aprovação - ${displayCur}`,
         badgeClass: 'bg-purple-100 text-purple-900 border-purple-300 font-semibold',
@@ -1094,11 +1094,11 @@ export function getApproverRoleLabel(approver: ApproverName): string {
     case 'Fernando':
       return '1º Aprovador • Geral (Fernando)';
     case 'Sergio':
-      return '1º Aprovador • CSP Pinheiros (Sérgio)';
+      return '1º Aprovador • CSP Pinheiros / CSP Manaus (Sérgio)';
     case 'Eduardo':
-      return '2º Aprovador • Eduardo Reis (Geral e CSP Pinheiros)';
+      return '2º Aprovador • Eduardo Reis (Geral, CSP Pinheiros e CSP Manaus)';
     case 'Luiz':
-      return '3º Aprovador • Luiz Boreli (Geral e CSP Pinheiros)';
+      return '3º Aprovador • Luiz Boreli (Geral, CSP Pinheiros e CSP Manaus)';
     default:
       return approver;
   }
@@ -1129,11 +1129,11 @@ export function getApprovalChainForRequest(request?: {
     if (validChain.length > 0) return validChain;
   }
   if (
-    request?.sector === 'CSP Pinheiros' ||
+    isCspApprovalSector(request?.sector) ||
     request?.approvals?.sergio !== undefined ||
     request?.approvals?.currentApprover === 'Sergio'
   ) {
-    return CSP_PINHEIROS_APPROVAL_CHAIN;
+    return CSP_APPROVAL_CHAIN;
   }
   return getApprovalChainForSector(request?.sector);
 }
@@ -1191,7 +1191,7 @@ export function isApprovalChainCompleted(
 
 /**
  * Retorna true somente quando o primeiro aprovador ativo (não pulado) já tiver aprovado.
- * Padrão: Fernando (ou Eduardo se Fernando ausente). CSP Pinheiros: Sérgio (ou Eduardo se Sérgio ausente).
+ * Padrão: Fernando (ou Eduardo se Fernando ausente). CSP Pinheiros/Manaus: Sérgio (ou Eduardo se Sérgio ausente).
  */
 export function hasFirstActiveApproverDecided(
   approvals?: PurchaseApprovals,
@@ -1223,13 +1223,13 @@ export function getApprovalsSummaryText(
 ): string {
   if (!approvals) return 'Aprovado pela Alçada';
   const chain = getApprovalChainForRequest({ sector, approvals });
-  const isPinheiros = sector === 'CSP Pinheiros' || chain === CSP_PINHEIROS_APPROVAL_CHAIN;
+  const isCsp = isCspApprovalSector(sector) || chain === CSP_APPROVAL_CHAIN;
   const approvedNames = chain
     .filter(n => getApproverStepState(approvals, n)?.status === 'aprovado')
-    .map(n => getApproverDisplayName(n, isPinheiros));
+    .map(n => getApproverDisplayName(n, isCsp));
   const skippedNames = chain
     .filter(n => getApproverStepState(approvals, n)?.status === 'pulado')
-    .map(n => getApproverDisplayName(n, isPinheiros));
+    .map(n => getApproverDisplayName(n, isCsp));
 
   const formatList = (list: string[]) =>
     list.length <= 1 ? list[0] || '' : `${list.slice(0, -1).join(', ')} e ${list[list.length - 1]}`;
@@ -1273,7 +1273,7 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
 
   const chain = getApprovalChainForRequest(request);
   const totalSteps = chain.length;
-  const isPinheiros = request.sector === 'CSP Pinheiros' || chain === CSP_PINHEIROS_APPROVAL_CHAIN;
+  const isCsp = isCspApprovalSector(request.sector) || chain === CSP_APPROVAL_CHAIN;
 
   if (ap.currentApprover === 'reprovado' || request.purchaseStatus === 'reprovado_aprovadores') {
     return {
@@ -1308,14 +1308,14 @@ export function getApproversProgressInfo(request: PurchaseRequest): {
   if (isValidApproverName(ap.currentApprover)) {
     const idx = chain.indexOf(ap.currentApprover);
     const stepNumber = idx >= 0 ? idx + 1 : 1;
-    const displayName = getApproverDisplayName(ap.currentApprover, isPinheiros);
+    const displayName = getApproverDisplayName(ap.currentApprover, isCsp);
     const prevSteps = idx > 0 ? chain.slice(0, idx) : [];
     const approvedPrev = prevSteps
       .filter(n => getApproverStepState(ap, n)?.status === 'aprovado')
-      .map(n => getApproverDisplayName(n, isPinheiros));
+      .map(n => getApproverDisplayName(n, isCsp));
     const skippedPrev = prevSteps
       .filter(n => getApproverStepState(ap, n)?.status === 'pulado')
-      .map(n => getApproverDisplayName(n, isPinheiros));
+      .map(n => getApproverDisplayName(n, isCsp));
 
     const colorByStep = [
       'bg-amber-100 text-amber-900 border-amber-300 font-semibold',
@@ -1444,7 +1444,7 @@ export function getRequestPurchaseReleaseInfo(request: PurchaseRequest): Request
     }
 
     if (isValidApproverName(ap.currentApprover)) {
-      const displayCur = getApproverDisplayName(ap.currentApprover, request.sector === 'CSP Pinheiros');
+      const displayCur = getApproverDisplayName(ap.currentApprover, isCspApprovalSector(request.sector));
       return {
         isReleased: false,
         status: 'aguardando_alcada',

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { User, PurchaseRequest, ApproverName, isValidApproverName, ProductQuote } from '../types';
+import { User, PurchaseRequest, ApproverName, isValidApproverName, isCspApprovalSector, ProductQuote } from '../types';
 import { storage, canRegisterDeliveryReceipt } from '../storage';
 import {
   formatCurrency,
@@ -130,7 +130,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
   const currentApproverRole: ApproverName | null = detectedApprover;
 
   // Filter requests that have been created or sent to approvers
-  // Escopo por esteira: cada aprovador visualiza apenas pedidos cuja esteira inclui sua etapa (Eduardo, Luiz e Master veem Geral + CSP Pinheiros)
+  // Escopo por esteira: cada aprovador visualiza apenas pedidos cuja esteira inclui sua etapa (Eduardo, Luiz e Master veem Geral + CSP Pinheiros + CSP Manaus)
   const approverPipelineRequests = useMemo(() => {
     return allRequests.filter(r => {
       if (!(Boolean(r.approvals) || r.purchaseStatus === 'em_aprovacao')) return false;
@@ -366,7 +366,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
     const notes = actionNotes[req.id] || '';
     const success = storage.approveByApprover(req.id, approverToUse, currentUser, notes);
     if (success) {
-      const displayName = getApproverDisplayName(approverToUse, req.sector === 'CSP Pinheiros');
+      const displayName = getApproverDisplayName(approverToUse, isCspApprovalSector(req.sector));
       setActionSuccessMsg(`Pedido ${req.code} aprovado com sucesso por ${displayName}!`);
       setActionNotes(prev => ({ ...prev, [req.id]: '' }));
       setTimeout(() => setActionSuccessMsg(''), 4000);
@@ -389,7 +389,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
       : currentApproverRole || reqChain[0] || 'Fernando';
     const success = storage.rejectByApprover(rejectionModalReq.id, approverToUse, currentUser, rejectionReason.trim());
     if (success) {
-      const displayName = getApproverDisplayName(approverToUse, rejectionModalReq.sector === 'CSP Pinheiros');
+      const displayName = getApproverDisplayName(approverToUse, isCspApprovalSector(rejectionModalReq.sector));
       setActionSuccessMsg(`Pedido ${rejectionModalReq.code} reprovado por ${displayName}. O setor de compras foi notificado.`);
       setRejectionModalReq(null);
       setRejectionReason('');
@@ -1404,7 +1404,7 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
 
             // Or if Master can approve on behalf of current approver
             const reqChain = getApprovalChainForRequest(req);
-            const isPinheirosReq = req.sector === 'CSP Pinheiros';
+            const isCspReq = isCspApprovalSector(req.sector);
             const canApprove = isUserTurn || (isMaster && req.purchaseStatus === 'em_aprovacao');
             const approverToAct: ApproverName =
               isUserTurn && currentApproverRole
@@ -1412,9 +1412,9 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                 : isValidApproverName(currentStep)
                   ? currentStep
                   : currentApproverRole || reqChain[0] || 'Fernando';
-            const approverToActLabel = getApproverDisplayName(approverToAct, isPinheirosReq);
+            const approverToActLabel = getApproverDisplayName(approverToAct, isCspReq);
             const currentStepLabel = isValidApproverName(currentStep)
-              ? getApproverDisplayName(currentStep, isPinheirosReq)
+              ? getApproverDisplayName(currentStep, isCspReq)
               : currentStep;
 
             return (
@@ -1611,10 +1611,10 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                       req.purchaseStatus === 'reprovado_aprovadores' ||
                       req.purchaseStatus === 'cancelado';
 
-                    // Regra de alçada: o 1º aprovador ativo (Fernando no padrão, Sérgio em CSP Pinheiros)
+                    // Regra de alçada: o 1º aprovador ativo (Fernando no padrão, Sérgio em CSP Pinheiros/Manaus)
                     // vê todas as cotações e escolhe a melhor opção; após aprovar, os próximos veem apenas a escolhida.
                     const firstActiveApproverRaw = getFirstActiveApproverName(approvals, req.sector);
-                    const firstActiveApprover = getApproverDisplayName(firstActiveApproverRaw, isPinheirosReq);
+                    const firstActiveApprover = getApproverDisplayName(firstActiveApproverRaw, isCspReq);
                     const isLockedByFirstApprover = hasFirstActiveApproverDecided(approvals, req.sector);
 
                     const showOnlyWinningQuote = isFinalized || isLockedByFirstApprover;
@@ -1946,16 +1946,16 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                     );
                   })()}
 
-                  {/* SEQUENTIAL APPROVAL PIPELINE (DYNAMIC: PADRÃO 3 ETAPAS OU CSP PINHEIROS 4 ETAPAS) */}
+                  {/* SEQUENTIAL APPROVAL PIPELINE (DYNAMIC: PADRÃO OU CSP PINHEIROS / CSP MANAUS) */}
                   <div className="pt-3 border-t border-slate-100">
                     <div className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center justify-between gap-2 flex-wrap">
                       <span className="flex items-center gap-1.5">
                         <ShieldCheck className="w-4 h-4 text-purple-700" />
                         Aprovadores ({reqChain.length} etapas)
                       </span>
-                      {isPinheirosReq && (
+                      {isCspReq && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 normal-case">
-                          Esteira CSP Pinheiros: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli
+                          Esteira {req.sector}: Sérgio ➔ Eduardo Reis ➔ Luiz Boreli
                         </span>
                       )}
                     </div>
@@ -1963,13 +1963,13 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                     <div className={`grid grid-cols-1 gap-3 ${reqChain.length === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
                       {reqChain.map((stepName, stepIdx) => {
                         const stepState = getApproverStepState(approvals, stepName);
-                        const stepDisplay = getApproverDisplayName(stepName, isPinheirosReq);
+                        const stepDisplay = getApproverDisplayName(stepName, isCspReq);
                         const isCurrent = currentStep === stepName;
                         const isFirst = stepIdx === 0;
                         const isLast = stepIdx === reqChain.length - 1;
                         const prevStepName = stepIdx > 0 ? reqChain[stepIdx - 1] : null;
                         const prevStepState = prevStepName ? getApproverStepState(approvals, prevStepName) : undefined;
-                        const prevDisplay = prevStepName ? getApproverDisplayName(prevStepName, isPinheirosReq) : '';
+                        const prevDisplay = prevStepName ? getApproverDisplayName(prevStepName, isCspReq) : '';
                         const activeColors = isLast
                           ? {
                               box: 'bg-purple-50 border-purple-300 ring-2 ring-purple-200 text-purple-950 font-medium',
@@ -2129,11 +2129,11 @@ export const ApproversView: React.FC<ApproversViewProps> = ({
                             if (!isValidApproverName(currentStep)) return 'Aguardando aprovação na alçada.';
                             const idx = reqChain.indexOf(currentStep);
                             const stepNum = idx >= 0 ? idx + 1 : 1;
-                            const curLabel = getApproverDisplayName(currentStep, isPinheirosReq);
+                            const curLabel = getApproverDisplayName(currentStep, isCspReq);
                             const prevApproved = reqChain
                               .slice(0, Math.max(0, idx))
                               .filter(n => getApproverStepState(approvals, n)?.status === 'aprovado')
-                              .map(n => getApproverDisplayName(n, isPinheirosReq));
+                              .map(n => getApproverDisplayName(n, isCspReq));
                             if (stepNum === 1) {
                               return `Aguardando aprovação inicial do 1º Aprovador (${curLabel}).`;
                             }

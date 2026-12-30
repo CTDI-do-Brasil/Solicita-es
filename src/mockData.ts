@@ -122,7 +122,7 @@ export const DEMO_USERS: User[] = [
     createdAt: '2026-01-12T08:00:00Z',
   },
 
-  // Alçada Executiva de Aprovadores (Geral: Fernando -> Eduardo -> Luiz | CSP Pinheiros: Gestor Fábio -> Compras -> Sérgio -> Eduardo Reis -> Luiz Boreli)
+  // Alçada Executiva de Aprovadores (Geral: Fernando -> Eduardo -> Luiz | CSP Pinheiros [Gestor Fábio] & CSP Manaus [Gestora Eriane]: Compras -> Sérgio -> Eduardo Reis -> Luiz Boreli)
   {
     id: 'user-gestor-pinheiros',
     name: 'Fábio (CSP Pinheiros)',
@@ -130,6 +130,15 @@ export const DEMO_USERS: User[] = [
     role: 'gestor',
     sector: 'CSP Pinheiros',
     position: 'Gestor da Operação CSP Pinheiros',
+    createdAt: '2026-01-02T08:00:00Z',
+  },
+  {
+    id: 'user-gestor-manaus',
+    name: 'Eriane (CSP Manaus)',
+    email: 'eriane.manaus@empresa.com',
+    role: 'gestor',
+    sector: 'CSP Manaus',
+    position: 'Gestora da Operação CSP Manaus',
     createdAt: '2026-01-02T08:00:00Z',
   },
   {
@@ -145,11 +154,11 @@ export const DEMO_USERS: User[] = [
   },
   {
     id: 'user-aprovador-sergio',
-    name: 'Sérgio (CSP Pinheiros)',
-    email: 'sergio.pinheiros@empresa.com',
+    name: 'Sérgio (CSP Pinheiros / Manaus)',
+    email: 'sergio.csp@empresa.com',
     role: 'aprovador',
     sector: 'CSP Pinheiros',
-    position: '1º Aprovador - Operação CSP Pinheiros',
+    position: '1º Aprovador - Operações CSP Pinheiros e CSP Manaus',
     approverLevel: 'Sergio',
     isApprover: true,
     createdAt: '2026-01-02T08:00:00Z',
@@ -160,7 +169,7 @@ export const DEMO_USERS: User[] = [
     email: 'eduardo.aprovador@empresa.com',
     role: 'aprovador',
     sector: 'Financeiro',
-    position: '2º Aprovador (Geral e CSP Pinheiros) - Diretor Financeiro',
+    position: '2º Aprovador (Geral, CSP Pinheiros e CSP Manaus) - Diretor Financeiro',
     approverLevel: 'Eduardo',
     isApprover: true,
     createdAt: '2026-01-02T08:00:00Z',
@@ -171,7 +180,7 @@ export const DEMO_USERS: User[] = [
     email: 'luiz.aprovador@empresa.com',
     role: 'aprovador',
     sector: 'Administrativo',
-    position: '3º Aprovador (Geral e CSP Pinheiros) - Diretor Executivo (CEO)',
+    position: '3º Aprovador (Geral, CSP Pinheiros e CSP Manaus) - Diretor Executivo (CEO)',
     approverLevel: 'Luiz',
     isApprover: true,
     createdAt: '2026-01-02T08:00:00Z',

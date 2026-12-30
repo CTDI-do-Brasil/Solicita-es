@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { PurchaseRequest, User, ApproverName, isValidApproverName } from '../types';
+import { PurchaseRequest, User, ApproverName, isValidApproverName, isCspApprovalSector } from '../types';
 import { storage, canRegisterDeliveryReceipt } from '../storage';
 import { 
   formatCurrency, 
@@ -129,16 +129,16 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
     request.purchaseStatus === 'pedido_em_atraso' ||
     request.purchaseStatus === 'entregue';
 
-  // Regra de alçada: após o 1º Aprovador ativo (Fernando no padrão, Sérgio em CSP Pinheiros)
+  // Regra de alçada: após o 1º Aprovador ativo (Fernando no padrão, Sérgio em CSP Pinheiros/Manaus)
   // escolher e aprovar o orçamento, as demais opções são ocultadas e travadas para os próximos aprovadores.
   const requestApprovalChain = getApprovalChainForRequest(request);
-  const isPinheirosRequest = request.sector === 'CSP Pinheiros';
+  const isCspRequest = isCspApprovalSector(request.sector);
   const firstActiveApproverName = getApproverDisplayName(
     getFirstActiveApproverName(request.approvals, request.sector),
-    isPinheirosRequest
+    isCspRequest
   );
   const currentStepDisplay = isValidApproverName(currentStep)
-    ? getApproverDisplayName(currentStep, isPinheirosRequest)
+    ? getApproverDisplayName(currentStep, isCspRequest)
     : currentStep;
   const isQuoteLockedByFirstApprover = hasFirstActiveApproverDecided(request.approvals, request.sector);
 
@@ -1038,16 +1038,16 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             )}
           </div>
 
-          {/* Executive Approver Chain Record (Dinâmico: Padrão 3 etapas ou CSP Pinheiros 4 etapas) */}
+          {/* Executive Approver Chain Record (Dinâmico: Padrão ou CSP Pinheiros / CSP Manaus) */}
           {request.approvals && (
             <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/50 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-bold text-purple-950 uppercase tracking-wider flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-purple-700" />
                   Aprovadores ({requestApprovalChain.length} etapas)
-                  {isPinheirosRequest && (
+                  {isCspRequest && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900 border border-sky-300 normal-case">
-                      CSP Pinheiros
+                      {request.sector}
                     </span>
                   )}
                 </span>
@@ -1069,7 +1069,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
               <div className={`grid grid-cols-1 gap-2.5 text-xs ${requestApprovalChain.length === 4 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
                 {requestApprovalChain.map((stepName, stepIdx) => {
                   const stepState = getApproverStepState(request.approvals, stepName);
-                  const stepDisplay = getApproverDisplayName(stepName, isPinheirosRequest);
+                  const stepDisplay = getApproverDisplayName(stepName, isCspRequest);
                   const isCurrent = request.approvals?.currentApprover === stepName;
                   const isLast = stepIdx === requestApprovalChain.length - 1;
                   const activeBox = isLast

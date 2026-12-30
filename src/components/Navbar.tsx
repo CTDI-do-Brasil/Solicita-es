@@ -103,7 +103,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const pendingCountInSimulatedSector = pendingBySector[simulatedSector] || 0;
 
-  // Pendências na alçada executiva de aprovadores (Geral + CSP Pinheiros)
+  // Pendências na alçada executiva de aprovadores (Geral + CSP Pinheiros / CSP Manaus)
   const pendingByApprover = useMemo(() => {
     const map: Record<ApproverName, number> = {
       Fernando: 0,
@@ -308,7 +308,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     {ALL_APPROVERS.map((ap) => (
                       <option key={ap} value={ap}>
                         {ap === 'Sergio'
-                          ? '1º Sérgio (Pinheiros)'
+                          ? '1º Sérgio (CSP Pinheiros/Manaus)'
                           : ap === 'Fernando'
                             ? '1º Fernando (Geral)'
                             : ap === 'Eduardo'
@@ -875,7 +875,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               Alçada de Aprovadores
                             </span>
                             <span className="text-[9px] bg-purple-700 text-white font-bold px-1.5 py-0.2 rounded">
-                              Geral & Pinheiros
+                              Geral & CSPs
                             </span>
                           </div>
                           {users

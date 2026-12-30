@@ -87,11 +87,23 @@ export type ApproverName = 'Fernando' | 'Sergio' | 'Eduardo' | 'Luiz';
 
 export const APPROVAL_CHAIN: ApproverName[] = ['Fernando', 'Eduardo', 'Luiz'];
 
-export const CSP_PINHEIROS_APPROVAL_CHAIN: ApproverName[] = [
+export const CSP_APPROVAL_SECTORS: SectorType[] = [
+  'CSP Pinheiros',
+  'CSP Manaus',
+];
+
+export function isCspApprovalSector(sector?: string | null): boolean {
+  if (!sector) return false;
+  return CSP_APPROVAL_SECTORS.includes(sector as SectorType);
+}
+
+export const CSP_APPROVAL_CHAIN: ApproverName[] = [
   'Sergio',
   'Eduardo',
   'Luiz',
 ];
+
+export const CSP_PINHEIROS_APPROVAL_CHAIN: ApproverName[] = CSP_APPROVAL_CHAIN;
 
 export const ALL_APPROVERS: ApproverName[] = [
   'Fernando',
@@ -101,8 +113,8 @@ export const ALL_APPROVERS: ApproverName[] = [
 ];
 
 export function getApprovalChainForSector(sector?: string | null): ApproverName[] {
-  if (sector === 'CSP Pinheiros') {
-    return CSP_PINHEIROS_APPROVAL_CHAIN;
+  if (isCspApprovalSector(sector)) {
+    return CSP_APPROVAL_CHAIN;
   }
   return APPROVAL_CHAIN;
 }
