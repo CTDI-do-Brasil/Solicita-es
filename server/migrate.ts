@@ -62,7 +62,8 @@ export async function runAutoMigrations() {
       ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_received_at TIMESTAMPTZ;
       ALTER TABLE purchase_requests ADD COLUMN IF NOT EXISTS delivery_received_by VARCHAR(255);
 
-      -- Garantir colunas de função acumulada de Aprovador na tabela users
+      -- Garantir colunas de função acumulada de Aprovador e múltiplos setores na tabela users
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS allowed_sectors TEXT;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS is_approver BOOLEAN NOT NULL DEFAULT false;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS approver_level VARCHAR(50);
 

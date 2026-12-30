@@ -14,6 +14,7 @@ export interface AuthUser {
   email: string;
   role: AuthUserRole;
   sector: string;
+  allowedSectors: string[];
   position: string;
   avatarUrl?: string;
   allowedProjects: string[];
@@ -69,17 +70,53 @@ export function parseAllowedProjectsSafe(val: unknown, role?: string): string[] 
 
 const DEDICATED_OPERATION_SECTORS = new Set(['CSP Pinheiros', 'CSP Manaus', 'IH Manaus']);
 
+export function parseAllowedSectorsSafe(val: unknown, primarySector: string): string[] {
+  const base = typeof primarySector === 'string' && primarySector.trim() ? primarySector.trim() : 'Produção';
+  const result: string[] = [base];
+  const pushUnique = (item: unknown) => {
+    const s = String(item || '').trim();
+    if (s && !result.includes(s)) result.push(s);
+  };
+
+  if (Array.isArray(val)) {
+    val.forEach(pushUnique);
+  } else if (typeof val === 'string' && val.trim()) {
+    const trimmed = val.trim();
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        parsed.forEach(pushUnique);
+      } else {
+        pushUnique(parsed);
+      }
+    } catch {
+      trimmed
+        .replace(/^\{|\}$/g, '')
+        .split(',')
+        .map(s => s.replace(/^"|"$/g, '').trim())
+        .filter(Boolean)
+        .forEach(pushUnique);
+    }
+  }
+  return result;
+}
+
 export function mapSafeUserRow(row: any): AuthUser {
-  const isDedicated = typeof row.sector === 'string' && DEDICATED_OPERATION_SECTORS.has(row.sector);
+  const allowedSectors = parseAllowedSectorsSafe(row.allowed_sectors, row.sector);
+  const onlyDedicatedSingle =
+    allowedSectors.length === 1 && DEDICATED_OPERATION_SECTORS.has(allowedSectors[0]);
   return {
     id: row.id,
     name: row.name,
     email: row.email,
     role: row.role as AuthUserRole,
     sector: row.sector,
+    allowedSectors,
     position: row.position || '',
     avatarUrl: row.avatar_url || undefined,
-    allowedProjects: isDedicated ? [row.sector] : parseAllowedProjectsSafe(row.allowed_projects, row.role),
+    allowedProjects: onlyDedicatedSingle
+      ? [row.sector]
+      : parseAllowedProjectsSafe(row.allowed_projects, row.role),
     isApprover: Boolean(row.is_approver) || row.role === 'aprovador',
     approverLevel: row.approver_level || undefined,
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
@@ -321,7 +358,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     const userRes = await pool.query(
-      `SELECT id, name, email, role, sector, position, avatar_url, allowed_projects, is_approver, approver_level, created_at
+      `SELECT id, name, email, role, sector, allowed_sectors, position, avatar_url, allowed_projects, is_approver, approver_level, created_at
        FROM users WHERE id = $1 LIMIT 1`,
       [payload.sub]
     );

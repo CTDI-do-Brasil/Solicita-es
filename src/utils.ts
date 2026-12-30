@@ -1138,6 +1138,28 @@ export function getApprovalChainForRequest(request?: {
   return getApprovalChainForSector(request?.sector);
 }
 
+export function getUserAllowedSectors(user?: User | null): SectorType[] {
+  if (!user || !user.sector) return [];
+  const result: SectorType[] = [user.sector];
+  if (Array.isArray(user.allowedSectors)) {
+    for (const s of user.allowedSectors) {
+      if (s && !result.includes(s)) {
+        result.push(s);
+      }
+    }
+  }
+  return result;
+}
+
+export function userRepresentsSector(user?: User | null, sector?: string | null): boolean {
+  if (!user || !sector) return false;
+  return getUserAllowedSectors(user).includes(sector as SectorType);
+}
+
+export function hasMultipleSectors(user?: User | null): boolean {
+  return getUserAllowedSectors(user).length > 1;
+}
+
 export function isUserApprover(user?: User | null): boolean {
   if (!user) return false;
   return user.role === 'aprovador' || Boolean(user.isApprover);

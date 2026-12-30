@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { User, UserRole, SectorType, ALL_SECTORS, isDedicatedOperationSector, ProjectType, ApproverName, ALL_APPROVERS } from '../types';
 import { storage } from '../storage';
 import { api } from '../services/api';
-import { getSectorColor, getProjectColor, getApproverRoleLabel } from '../utils';
+import { getSectorColor, getProjectColor, getApproverRoleLabel, getUserAllowedSectors, userRepresentsSector } from '../utils';
 import { 
   X, 
   UserPlus, 
@@ -74,6 +74,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
 
   const [selectedRole, setSelectedRole] = useState<UserRole>('colaborador');
   const [selectedSector, setSelectedSector] = useState<SectorType>(managerSector);
+  const [extraSectors, setExtraSectors] = useState<SectorType[]>([]);
   const [alsoApprover, setAlsoApprover] = useState(false);
   const [approverLevel, setApproverLevel] = useState<ApproverName | ''>('');
   const [listScope, setListScope] = useState<'setor' | 'todos'>('setor');
@@ -133,13 +134,17 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
   }, []);
 
   const activeSector: SectorType = isMaster ? selectedSector : managerSector;
-  const isDedicatedOp = isDedicatedOperationSector(activeSector);
   const effectiveRole: UserRole = isMaster ? selectedRole : 'colaborador';
+  const resolvedCreateSectors: SectorType[] =
+    isMaster && (selectedRole === 'colaborador' || selectedRole === 'gestor')
+      ? Array.from(new Set([selectedSector, ...extraSectors.filter(s => s !== selectedSector)]))
+      : [activeSector];
+  const isDedicatedOp = resolvedCreateSectors.length === 1 && isDedicatedOperationSector(activeSector);
   const requiresProjects = effectiveRole === 'colaborador' && !isDedicatedOp;
 
   const users = isMaster && listScope === 'todos'
     ? allUsers.filter(Boolean)
-    : allUsers.filter(u => u && u.sector === activeSector);
+    : allUsers.filter(u => u && userRepresentsSector(u, activeSector));
 
   const sectorColor = getSectorColor(activeSector);
 
@@ -220,6 +225,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
           email: email.trim().toLowerCase(),
           role: selectedRole,
           sector: selectedSector,
+          allowedSectors: resolvedCreateSectors,
           position: defaultPosition,
           password: chosenPassword,
           allowedProjects: isDedicatedOp
@@ -245,16 +251,18 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
       setEmail('');
       setInitialPassword('');
       setSelectedProjects([defaultProject]);
+      setExtraSectors([]);
       setAlsoApprover(false);
       setApproverLevel('');
 
       if (isMaster) {
         const approverTag = newUser.isApprover && newUser.role !== 'aprovador' ? ' + Aprovador' : '';
+        const sectorsLabel = getUserAllowedSectors(newUser).join(', ');
         const extra = requiresProjects && Array.isArray(newUser.allowedProjects)
           ? ` • Projetos: ${newUser.allowedProjects.join(', ')}`
           : ' • Todos os Projetos';
         setSuccessMsg(
-          `Usuário "${newUser.name}" (${getRoleLabel(newUser.role)}${approverTag} • ${newUser.sector}) cadastrado com sucesso!${extra}.`
+          `Usuário "${newUser.name}" (${getRoleLabel(newUser.role)}${approverTag} • ${sectorsLabel}) cadastrado com sucesso!${extra}.`
         );
       } else {
         const projLabel = Array.isArray(newUser.allowedProjects) ? newUser.allowedProjects.join(', ') : 'Manutenção/Engenharia';
@@ -528,7 +536,7 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
 
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Setor do Usuário <span className="text-rose-500">*</span>
+                    Setor Principal do Usuário <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-400">
@@ -537,7 +545,11 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                     <select
                       id="new-user-sector"
                       value={selectedSector}
-                      onChange={(e) => setSelectedSector(e.target.value as SectorType)}
+                      onChange={(e) => {
+                        const nextSec = e.target.value as SectorType;
+                        setSelectedSector(nextSec);
+                        setExtraSectors(prev => prev.filter(s => s !== nextSec));
+                      }}
                       className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 font-semibold focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-hidden"
                     >
                       <option value="Compras">Compras</option>
@@ -547,6 +559,58 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                     </select>
                   </div>
                 </div>
+
+                {/* Setores adicionais (Solicitante / Gestor) */}
+                {(selectedRole === 'colaborador' || selectedRole === 'gestor') && (
+                  <div className="p-2.5 bg-white border border-slate-200 rounded-xl space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                        <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>Setores Adicionais Representados (Opcional)</span>
+                      </label>
+                      {extraSectors.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExtraSectors([])}
+                          className="text-[10px] font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                        >
+                          Limpar ({extraSectors.length})
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pt-0.5">
+                      {ALL_SECTORS.filter(s => s !== selectedSector).map(sec => {
+                        const isChecked = extraSectors.includes(sec);
+                        const sColor = getSectorColor(sec);
+                        return (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() =>
+                              setExtraSectors(prev =>
+                                prev.includes(sec) ? prev.filter(item => item !== sec) : [...prev, sec]
+                              )
+                            }
+                            className={`px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+                              isChecked
+                                ? `${sColor.badge} shadow-2xs`
+                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
+                            }`}
+                          >
+                            <span
+                              className={`w-3 h-3 rounded flex items-center justify-center border ${
+                                isChecked ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {isChecked && <Check className="w-2.5 h-2.5" />}
+                            </span>
+                            <span>{sec}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Toggle: Também é Aprovador */}
                 <div
@@ -853,6 +917,20 @@ export const SectorUserManagementModal: React.FC<SectorUserManagementModalProps>
                                 {u.sector}
                               </span>
                             )}
+                            {getUserAllowedSectors(u)
+                              .filter(s => s !== u.sector)
+                              .map(extraSec => {
+                                const extraColor = getSectorColor(extraSec);
+                                return (
+                                  <span
+                                    key={extraSec}
+                                    className={`text-[10px] px-1.5 py-0.2 rounded-full border font-semibold shrink-0 ${extraColor.badge}`}
+                                    title={`Também representa o setor ${extraSec}`}
+                                  >
+                                    + {extraSec}
+                                  </span>
+                                );
+                              })}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">{u.position || 'Colaborador'} • {u.email}</div>
                           

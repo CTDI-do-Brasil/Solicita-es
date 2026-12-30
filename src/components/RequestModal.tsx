@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { User, PurchaseRequest, RequestItem, ProjectType, isDedicatedOperationSector } from '../types';
+import { User, PurchaseRequest, RequestItem, ProjectType, SectorType, isDedicatedOperationSector } from '../types';
 import { storage, canSendDirectToPurchasing } from '../storage';
-import { getProjectColor } from '../utils';
+import { getProjectColor, getSectorColor, getUserAllowedSectors } from '../utils';
 import { 
   X, 
   Send, 
@@ -13,11 +13,13 @@ import {
   Package,
   FolderKanban,
   Sparkles,
-  Lock
+  Lock,
+  Building2
 } from 'lucide-react';
 
 interface RequestModalProps {
   currentUser: User;
+  initialSector?: SectorType;
   isDevMode?: boolean;
   onClose: () => void;
   onRequestCreated: (newReq: PurchaseRequest) => void;
@@ -34,6 +36,7 @@ interface FormItem {
 
 export const RequestModal: React.FC<RequestModalProps> = ({
   currentUser,
+  initialSector,
   isDevMode = false,
   onClose,
   onRequestCreated,
@@ -48,11 +51,24 @@ export const RequestModal: React.FC<RequestModalProps> = ({
     return () => window.removeEventListener('storage-projects-updated', refresh);
   }, []);
 
-  const isDedicatedOp = isDedicatedOperationSector(currentUser.sector);
+  const allowedSectors = useMemo(() => getUserAllowedSectors(currentUser), [currentUser]);
+  const hasMultiSectors = allowedSectors.length > 1;
+  const [selectedSector, setSelectedSector] = useState<SectorType>(() => {
+    if (initialSector && allowedSectors.includes(initialSector)) return initialSector;
+    return currentUser.sector;
+  });
+
+  useEffect(() => {
+    if (!allowedSectors.includes(selectedSector)) {
+      setSelectedSector(allowedSectors[0] || currentUser.sector);
+    }
+  }, [allowedSectors, selectedSector, currentUser.sector]);
+
+  const isDedicatedOp = isDedicatedOperationSector(selectedSector);
 
   const availableProjects: ProjectType[] = useMemo(() => {
     if (isDedicatedOp) {
-      return [currentUser.sector];
+      return [selectedSector];
     }
     if (currentUser.role === 'colaborador') {
       if (Array.isArray(currentUser.allowedProjects) && currentUser.allowedProjects.length > 0) {
@@ -63,11 +79,12 @@ export const RequestModal: React.FC<RequestModalProps> = ({
       return [activeProjects.includes('Manutenção/Engenharia') ? 'Manutenção/Engenharia' : activeProjects[0] || 'Manutenção/Engenharia'];
     }
     return activeProjects;
-  }, [currentUser, activeProjects, isDedicatedOp]);
+  }, [currentUser, activeProjects, isDedicatedOp, selectedSector]);
 
   const [project, setProject] = useState<ProjectType>(() => {
-    if (isDedicatedOperationSector(currentUser.sector)) {
-      return currentUser.sector;
+    const startSector = initialSector && allowedSectors.includes(initialSector) ? initialSector : currentUser.sector;
+    if (isDedicatedOperationSector(startSector)) {
+      return startSector;
     }
     if (currentUser.role === 'colaborador') {
       if (Array.isArray(currentUser.allowedProjects) && currentUser.allowedProjects.length > 0) {
@@ -200,7 +217,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
             ...currentUser,
             role: 'colaborador',
             isApprover: false,
-            name: currentUser.role === 'master' ? `Colaborador de Teste (${currentUser.sector})` : currentUser.name
+            name: currentUser.role === 'master' ? `Colaborador de Teste (${selectedSector})` : currentUser.name
           }
         : currentUser;
 
@@ -216,8 +233,8 @@ export const RequestModal: React.FC<RequestModalProps> = ({
           items: processedItems,
           requesterId: actingUser.id,
           requesterName: actingUser.name,
-          sector: currentUser.sector,
-          project: isDedicatedOp ? currentUser.sector : project,
+          sector: selectedSector,
+          project: isDedicatedOp ? selectedSector : project,
         },
         actingUser
       );
@@ -236,9 +253,9 @@ export const RequestModal: React.FC<RequestModalProps> = ({
     }
   };
 
-  const isDirect = canSendDirectToPurchasing(currentUser);
+  const isDirect = canSendDirectToPurchasing(currentUser, selectedSector);
   const directReason = currentUser.role === 'gestor'
-    ? `Como gestor responsável do setor de ${currentUser.sector}`
+    ? `Como gestor responsável do setor de ${selectedSector}`
     : (currentUser.role === 'aprovador' || Boolean(currentUser.isApprover))
       ? 'Como aprovador'
       : 'Como usuário do Departamento de TI';
@@ -258,7 +275,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                 Nova Solicitação de Compra
               </h2>
               <p className="text-xs text-slate-500">
-                Setor: <strong className="text-slate-800">{currentUser.sector}</strong> • Solicitante: {currentUser.name}
+                Setor: <strong className="text-slate-800">{selectedSector}</strong> • Solicitante: {currentUser.name}
               </p>
             </div>
           </div>
@@ -284,7 +301,7 @@ export const RequestModal: React.FC<RequestModalProps> = ({
               </span>
             ) : (
               <span>
-                <strong>Fluxo de Aprovação:</strong> Esta solicitação será enviada primeiro ao <strong>Gestor de {currentUser.sector}</strong>. Após a aprovação gerencial, ela segue para o <strong>Setor de Compras</strong> cotar e registrar o valor gasto.
+                <strong>Fluxo de Aprovação:</strong> Esta solicitação será enviada primeiro ao <strong>Gestor de {selectedSector}</strong>. Após a aprovação gerencial, ela segue para o <strong>Setor de Compras</strong> cotar e registrar o valor gasto.
               </span>
             )}
           </div>
@@ -331,8 +348,42 @@ export const RequestModal: React.FC<RequestModalProps> = ({
             </div>
           )}
 
-          {/* Section: General Info (Projeto, Justificativa e Prioridade) */}
+          {/* Section: General Info (Setor, Projeto, Justificativa e Prioridade) */}
           <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-4">
+            {hasMultiSectors && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Setor Solicitante</span>
+                  <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {allowedSectors.map((sec) => {
+                    const isSelected = selectedSector === sec;
+                    const sColor = getSectorColor(sec);
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => setSelectedSector(sec)}
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                          isSelected
+                            ? `${sColor.badge} ring-2 ring-indigo-500/40 shadow-xs`
+                            : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Building2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>{sec}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Escolha qual dos setores que você representa receberá esta solicitação e fará a aprovação gerencial.
+                </p>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Projeto Selector */}
               <div>
@@ -347,8 +398,8 @@ export const RequestModal: React.FC<RequestModalProps> = ({
                       id="request-item-project"
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-slate-100/90 flex items-center justify-between gap-2 select-none"
                     >
-                      <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${getProjectColor(currentUser.sector).badge}`}>
-                        {currentUser.sector}
+                      <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${getProjectColor(selectedSector).badge}`}>
+                        {selectedSector}
                       </span>
                       <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     </div>

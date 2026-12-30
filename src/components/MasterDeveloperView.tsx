@@ -16,7 +16,8 @@ import {
   isOrderDelayed,
   isPurchaseCompletedForBilling,
   getApproverDisplayName,
-  getApproverRoleLabel
+  getApproverRoleLabel,
+  getUserAllowedSectors
 } from '../utils';
 import { 
   ShieldAlert, 
@@ -106,6 +107,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   const [formName, setFormName] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formSector, setFormSector] = useState<SectorType>('Produção');
+  const [formExtraSectors, setFormExtraSectors] = useState<SectorType[]>([]);
   const [formRole, setFormRole] = useState<UserRole>('colaborador');
   const [formPassword, setFormPassword] = useState('');
   const [formProjects, setFormProjects] = useState<ProjectType[]>(['Manutenção/Engenharia']);
@@ -308,7 +310,9 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
   // Filtered Users
   const filteredUsers = useMemo(() => {
     return users.filter(u => {
-      const matchSector = userSectorFilter === 'todos' || u.sector === userSectorFilter;
+      const userSectors = getUserAllowedSectors(u);
+      const matchSector =
+        userSectorFilter === 'todos' || userSectors.includes(userSectorFilter as SectorType);
       const matchRole =
         userRoleFilter === 'todos' ||
         u.role === userRoleFilter ||
@@ -317,7 +321,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         (u.name || '').toLowerCase().includes(userSearch.toLowerCase()) ||
         (u.email || '').toLowerCase().includes(userSearch.toLowerCase()) ||
         (u.position || '').toLowerCase().includes(userSearch.toLowerCase()) ||
-        (u.sector || '').toLowerCase().includes(userSearch.toLowerCase());
+        userSectors.some(s => s.toLowerCase().includes(userSearch.toLowerCase()));
       return matchSector && matchRole && matchSearch;
     });
   }, [users, userSectorFilter, userRoleFilter, userSearch]);
@@ -345,6 +349,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     setFormName('');
     setFormEmail('');
     setFormSector('Produção');
+    setFormExtraSectors([]);
     setFormRole('colaborador');
     setFormPassword('');
     const defaultProj = activeProjectNames.includes('Manutenção/Engenharia')
@@ -363,6 +368,9 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
     setFormName(user.name);
     setFormEmail(user.email);
     setFormSector(user.sector);
+    setFormExtraSectors(
+      getUserAllowedSectors(user).filter(s => s !== user.sector)
+    );
     setFormRole(user.role);
     setFormPassword('');
     const projs = Array.isArray(user.allowedProjects) && user.allowedProjects.length > 0
@@ -387,8 +395,13 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
       return;
     }
 
-    const isDedicatedOp = isDedicatedOperationSector(formSector);
-    const requiresProjects = formRole === 'colaborador' && !isDedicatedOp;
+    const resolvedSectors: SectorType[] =
+      formRole === 'colaborador' || formRole === 'gestor'
+        ? Array.from(new Set([formSector, ...formExtraSectors.filter(s => s !== formSector)]))
+        : [formSector];
+    const onlyDedicatedSingle =
+      resolvedSectors.length === 1 && isDedicatedOperationSector(formSector);
+    const requiresProjects = formRole === 'colaborador' && !onlyDedicatedSingle;
     if (requiresProjects && formProjects.length === 0) {
       setUserFormError('Selecione pelo menos um projeto para o solicitante.');
       return;
@@ -403,7 +416,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
       return;
     }
 
-    const resolvedProjects = isDedicatedOp
+    const resolvedProjects = onlyDedicatedSingle
       ? [formSector]
       : requiresProjects
         ? formProjects
@@ -428,6 +441,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         name: formName.trim(),
         email: normalizedEmail,
         sector: formSector,
+        allowedSectors: resolvedSectors,
         role: formRole,
         position: editingUser.position || defaultPosition,
         allowedProjects: resolvedProjects,
@@ -440,6 +454,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
         name: formName.trim(),
         email: normalizedEmail,
         sector: formSector,
+        allowedSectors: resolvedSectors,
         role: formRole,
         position: defaultPosition,
         password: formPassword.trim() || '123456',
@@ -1047,9 +1062,25 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
 
                           {/* Sector Badge */}
                           <td className="py-3 px-4">
-                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${sectorColor.badge}`}>
-                              {u.sector}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${sectorColor.badge}`}>
+                                {u.sector}
+                              </span>
+                              {getUserAllowedSectors(u)
+                                .filter(s => s !== u.sector)
+                                .map(extraSec => {
+                                  const extraColor = getSectorColor(extraSec);
+                                  return (
+                                    <span
+                                      key={extraSec}
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${extraColor.badge}`}
+                                      title={`Também representa o setor ${extraSec}`}
+                                    >
+                                      + {extraSec}
+                                    </span>
+                                  );
+                                })}
+                            </div>
                           </td>
 
                           {/* Role */}
@@ -2071,11 +2102,15 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Setor <span className="text-rose-500">*</span>
+                    Setor Principal <span className="text-rose-500">*</span>
                   </label>
                   <select
                     value={formSector}
-                    onChange={(e) => setFormSector(e.target.value as SectorType)}
+                    onChange={(e) => {
+                      const nextSec = e.target.value as SectorType;
+                      setFormSector(nextSec);
+                      setFormExtraSectors(prev => prev.filter(s => s !== nextSec));
+                    }}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-hidden"
                   >
                     <option value="Compras">Compras</option>
@@ -2085,6 +2120,61 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                   </select>
                 </div>
               </div>
+
+              {/* Setores adicionais representados (para Solicitante e Gestor) */}
+              {(formRole === 'colaborador' || formRole === 'gestor') && (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                      <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Setores Adicionais Representados (Opcional)</span>
+                    </label>
+                    {formExtraSectors.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setFormExtraSectors([])}
+                        className="text-[10px] font-semibold text-slate-500 hover:text-rose-600 cursor-pointer"
+                      >
+                        Limpar ({formExtraSectors.length})
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    Marque outros setores que este usuário também pode representar ao abrir ou acompanhar solicitações:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-0.5">
+                    {ALL_SECTORS.filter(s => s !== formSector).map(sec => {
+                      const isChecked = formExtraSectors.includes(sec);
+                      const sColor = getSectorColor(sec);
+                      return (
+                        <button
+                          key={sec}
+                          type="button"
+                          onClick={() =>
+                            setFormExtraSectors(prev =>
+                              prev.includes(sec) ? prev.filter(item => item !== sec) : [...prev, sec]
+                            )
+                          }
+                          className={`px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+                            isChecked
+                              ? `${sColor.badge} shadow-2xs`
+                              : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                          }`}
+                        >
+                          <span
+                            className={`w-3 h-3 rounded flex items-center justify-center border ${
+                              isChecked ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {isChecked && <Check className="w-2.5 h-2.5" />}
+                          </span>
+                          <span>{sec}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Função acumulada: Também é Aprovador */}
               <div
@@ -2169,7 +2259,7 @@ export const MasterDeveloperView: React.FC<MasterDeveloperViewProps> = ({
                 />
               </div>
 
-              {isDedicatedOperationSector(formSector) ? (
+              {formExtraSectors.length === 0 && isDedicatedOperationSector(formSector) ? (
                 <div className="p-2.5 bg-sky-50 border border-sky-200 rounded-lg text-[11px] text-sky-900 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0" />
                   <span>

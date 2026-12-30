@@ -14,7 +14,9 @@ import {
   getApproverDelayInfo,
   getRequestPurchaseReleaseInfo,
   isPurchaseCompletedForBilling,
-  isOrderDelayed
+  isOrderDelayed,
+  getUserAllowedSectors,
+  userRepresentsSector
 } from '../utils';
 import { MonthlySpendChart } from './MonthlySpendChart';
 import { 
@@ -72,18 +74,35 @@ export const SectorView: React.FC<SectorViewProps> = ({
   const [localVersion, setLocalVersion] = useState(0);
   const [approvalFeedback, setApprovalFeedback] = useState<string | null>(null);
   const [receiptModalReq, setReceiptModalReq] = useState<PurchaseRequest | null>(null);
+  const [selectedSectorFilter, setSelectedSectorFilter] = useState<SectorType | 'todos'>('todos');
 
-  // STRICT ISOLATION: Get only requests belonging to this user's sector
-  const sectorRequests = useMemo(() => {
+  const userSectors = useMemo(() => getUserAllowedSectors(currentUser), [currentUser]);
+  const isMultiSector = userSectors.length > 1;
+
+  useEffect(() => {
+    if (selectedSectorFilter !== 'todos' && !userSectors.includes(selectedSectorFilter)) {
+      setSelectedSectorFilter('todos');
+    }
+  }, [userSectors, selectedSectorFilter]);
+
+  // STRICT ISOLATION: Get only requests belonging to the sector(s) this user represents
+  const allRepresentedRequests = useMemo(() => {
     const list = storage.getRequestsForUser(currentUser);
-    return list.filter(r => r.sector === currentUser.sector);
+    return list.filter(r => userSectors.includes(r.sector));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser, requestsVersion, localVersion]);
+  }, [currentUser, userSectors, requestsVersion, localVersion]);
+
+  const sectorRequests = useMemo(() => {
+    if (isMultiSector && selectedSectorFilter !== 'todos') {
+      return allRepresentedRequests.filter(r => r.sector === selectedSectorFilter);
+    }
+    return allRepresentedRequests;
+  }, [allRepresentedRequests, isMultiSector, selectedSectorFilter]);
 
   const sectorUsers = useMemo(() => {
-    return storage.getUsers().filter(u => u.sector === currentUser.sector);
+    return storage.getUsers().filter(u => userSectors.some(sec => userRepresentsSector(u, sec)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser.sector, requestsVersion]);
+  }, [userSectors, requestsVersion]);
 
   const sectorColor = getSectorColor(currentUser.sector);
   const isManager =
@@ -167,27 +186,44 @@ export const SectorView: React.FC<SectorViewProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-3">
-              <span className={`text-xs font-bold px-3 py-1 rounded-full border ${sectorColor.badge}`}>
-                Área Restrita: Setor {currentUser.sector}
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {isMultiSector ? (
+                <>
+                  <span className="text-xs font-bold px-3 py-1 rounded-full border bg-indigo-50 text-indigo-800 border-indigo-200">
+                    Múltiplos Setores ({userSectors.length})
+                  </span>
+                  {userSectors.map(sec => (
+                    <span key={sec} className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${getSectorColor(sec).badge}`}>
+                      {sec}
+                    </span>
+                  ))}
+                </>
+              ) : (
+                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${sectorColor.badge}`}>
+                  Área Restrita: Setor {currentUser.sector}
+                </span>
+              )}
               {isManager ? (
                 <span className="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5" /> Gestão da Área
                 </span>
               ) : (
                 <span className="text-xs font-medium text-slate-500">
-                  Colaborador do Setor
+                  {isMultiSector ? 'Solicitante Multi-Setor' : 'Colaborador do Setor'}
                 </span>
               )}
             </div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-1.5">
-              Painel de Compras • {currentUser.sector}
+              Painel de Compras • {isMultiSector && selectedSectorFilter === 'todos' ? userSectors.join(' / ') : isMultiSector ? selectedSectorFilter : currentUser.sector}
             </h1>
             <p className="text-xs text-slate-500 mt-1">
               {isManager
-                ? `Você é o gestor responsável por aprovar solicitações e gerenciar os usuários do setor de ${currentUser.sector}.`
-                : `Acompanhe suas solicitações, aprovações gerenciais e os valores faturados por Compras.`}
+                ? isMultiSector
+                  ? `Você gerencia e aprova solicitações dos setores: ${userSectors.join(', ')}.`
+                  : `Você é o gestor responsável por aprovar solicitações e gerenciar os usuários do setor de ${currentUser.sector}.`
+                : isMultiSector
+                  ? `Você representa ${userSectors.length} setores (${userSectors.join(', ')}). Ao criar uma solicitação, escolha o setor correspondente.`
+                  : `Acompanhe suas solicitações, aprovações gerenciais e os valores faturados por Compras.`}
             </p>
           </div>
 
@@ -214,6 +250,44 @@ export const SectorView: React.FC<SectorViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Multi-Sector Quick Filter Bar */}
+        {isMultiSector && (
+          <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1">
+              Filtrar por Setor:
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedSectorFilter('todos')}
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer border ${
+                selectedSectorFilter === 'todos'
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              Todos ({allRepresentedRequests.length})
+            </button>
+            {userSectors.map(sec => {
+              const count = allRepresentedRequests.filter(r => r.sector === sec).length;
+              const isSelected = selectedSectorFilter === sec;
+              return (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => setSelectedSectorFilter(sec)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer border ${
+                    isSelected
+                      ? `${getSectorColor(sec).badge} ring-2 ring-indigo-500/30 shadow-2xs`
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {sec} ({count})
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* 3 Metric Mini-Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6 pt-5 border-t border-slate-100">
@@ -643,6 +717,12 @@ export const SectorView: React.FC<SectorViewProps> = ({
                           <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-white">
                             {req.code}
                           </span>
+
+                          {isMultiSector && (
+                            <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${getSectorColor(req.sector).badge}`}>
+                              {req.sector}
+                            </span>
+                          )}
 
                           {req.project && (
                             <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border shadow-2xs ${getProjectColor(req.project).badge}`}>

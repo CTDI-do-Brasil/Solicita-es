@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
 -- Garantir colunas adicionais se tabela já existir
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password VARCHAR(255) DEFAULT '123456';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS allowed_projects TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS allowed_sectors TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_approver BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS approver_level VARCHAR(50);
 

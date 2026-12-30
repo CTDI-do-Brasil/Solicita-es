@@ -23,6 +23,7 @@ import {
   getApproverDisplayName,
   getApprovalsSummaryText,
   normalizeExternalUrl,
+  userRepresentsSector,
   extractFirstUrlFromText
 } from '../utils';
 import { 
@@ -104,7 +105,7 @@ export const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   const isManagerOfSector =
     currentUser.role === 'master' ||
     ((currentUser.role === 'gestor' || currentUser.role === 'aprovador') &&
-      currentUser.sector === request.sector);
+      userRepresentsSector(currentUser, request.sector));
   const isPurchasingUser =
     currentUser.role === 'compras' ||
     (currentUser.role === 'gestor' && currentUser.sector === 'Compras') ||

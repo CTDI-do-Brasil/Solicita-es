@@ -223,9 +223,39 @@ export const INITIAL_VERSIONS: AppVersionRelease[] = [
   }
 ];
 
-export function normalizeAllowedProjects(raw: any, role?: string, sector?: string): ProjectType[] {
-  // Operações dedicadas (CSP Pinheiros / CSP Manaus) ficam travadas na própria operação
-  if (sector && isDedicatedOperationSector(sector)) {
+export function normalizeAllowedSectors(raw: any, primarySector: SectorType): SectorType[] {
+  const result: SectorType[] = [primarySector];
+  const pushUnique = (item: unknown) => {
+    const s = String(item || '').trim() as SectorType;
+    if (s && !result.includes(s)) result.push(s);
+  };
+  if (Array.isArray(raw)) {
+    raw.forEach(pushUnique);
+  } else if (typeof raw === 'string' && raw.trim()) {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          parsed.forEach(pushUnique);
+          return result;
+        }
+      } catch {}
+    }
+    trimmed
+      .replace(/[{}"]/g, '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+      .forEach(pushUnique);
+  }
+  return result;
+}
+
+export function normalizeAllowedProjects(raw: any, role?: string, sector?: string, allowedSectors?: SectorType[]): ProjectType[] {
+  // Operações dedicadas (CSP Pinheiros / CSP Manaus / IH Manaus) ficam travadas apenas se o usuário atuar exclusivamente nela
+  const sectors = sector ? normalizeAllowedSectors(allowedSectors, sector as SectorType) : [];
+  if (sector && sectors.length === 1 && isDedicatedOperationSector(sector)) {
     return [sector];
   }
 
@@ -268,10 +298,11 @@ export function normalizeAllowedProjects(raw: any, role?: string, sector?: strin
  * Colaboradores dos demais setores passam obrigatoriamente pela aprovação do gestor antes de seguir para Compras.
  * A cadeia de aprovadores (Fernando → Eduardo → Luiz) após a cotação continua valendo normalmente.
  */
-export function canSendDirectToPurchasing(user?: User | null): boolean {
+export function canSendDirectToPurchasing(user?: User | null, targetSector?: SectorType): boolean {
   if (!user) return false;
+  const effectiveSector = targetSector || user.sector;
   return (
-    user.sector === 'TI' ||
+    effectiveSector === 'TI' ||
     user.role === 'gestor' ||
     user.role === 'aprovador' ||
     Boolean(user.isApprover)
@@ -750,7 +781,8 @@ export const storage = {
     if (user.role === 'compras' || user.sector === 'Compras' || user.role === 'master' || user.role === 'aprovador' || user.isApprover) {
       return all;
     }
-    return all.filter(r => r.sector === user.sector);
+    const allowedSectors = normalizeAllowedSectors(user.allowedSectors, user.sector);
+    return all.filter(r => allowedSectors.includes(r.sector));
   },
 
   createRequest(
@@ -775,7 +807,7 @@ export const storage = {
     
     // Envio direto para Compras: gestores, aprovadores (Fernando, Eduardo, Luiz) e Departamento de TI (pula apenas a aprovação do gestor do setor).
     // Colaboradores dos demais setores passam obrigatoriamente pela aprovação do gestor antes de ir para Compras.
-    const isDirect = canSendDirectToPurchasing(currentUser);
+    const isDirect = canSendDirectToPurchasing(currentUser, data.sector);
     const isApproverUser = currentUser.role === 'aprovador' || Boolean(currentUser.isApprover);
     const directLabel = currentUser.role === 'gestor'
       ? 'Próprio Gestor'
@@ -844,7 +876,7 @@ export const storage = {
     }
     const provisionalCode = `S${String(nextNum).padStart(5, '0')}`;
 
-    const isDirect = canSendDirectToPurchasing(currentUser);
+    const isDirect = canSendDirectToPurchasing(currentUser, data.sector);
     const isApproverUser = currentUser.role === 'aprovador' || Boolean(currentUser.isApprover);
     const directLabel = currentUser.role === 'gestor'
       ? 'Próprio Gestor'
@@ -908,7 +940,8 @@ export const storage = {
       manager.role === 'aprovador' ||
       Boolean(manager.isApprover);
     if (!isAuthorizedRole) return false;
-    if (manager.role !== 'master' && all[index].sector !== manager.sector) {
+    const managerSectors = normalizeAllowedSectors(manager.allowedSectors, manager.sector);
+    if (manager.role !== 'master' && !managerSectors.includes(all[index].sector)) {
       return false;
     }
     if (all[index].managerApprovalStatus !== 'pendente') {
@@ -922,8 +955,8 @@ export const storage = {
       managerApprovedBy: manager.role === 'master' 
         ? `${manager.name} (Acesso Master)` 
         : manager.role === 'aprovador'
-          ? `${manager.name} (Diretor e Gestor de ${manager.sector})`
-          : `${manager.name} (Gestor de ${manager.sector})`,
+          ? `${manager.name} (Diretor e Gestor de ${all[index].sector})`
+          : `${manager.name} (Gestor de ${all[index].sector})`,
       managerNotes: notes || 'Solicitação aprovada para cotação e compra.',
       purchaseStatus: 'recebido_em_compras',
       updatedAt: new Date().toISOString(),
@@ -949,7 +982,8 @@ export const storage = {
       manager.role === 'aprovador' ||
       Boolean(manager.isApprover);
     if (!isAuthorizedRole) return false;
-    if (manager.role !== 'master' && all[index].sector !== manager.sector) {
+    const managerSectors = normalizeAllowedSectors(manager.allowedSectors, manager.sector);
+    if (manager.role !== 'master' && !managerSectors.includes(all[index].sector)) {
       return false;
     }
     if (all[index].managerApprovalStatus !== 'pendente') {
@@ -963,8 +997,8 @@ export const storage = {
       managerApprovedBy: manager.role === 'master' 
         ? `${manager.name} (Acesso Master)` 
         : manager.role === 'aprovador'
-          ? `${manager.name} (Diretor e Gestor de ${manager.sector})`
-          : `${manager.name} (Gestor de ${manager.sector})`,
+          ? `${manager.name} (Diretor e Gestor de ${all[index].sector})`
+          : `${manager.name} (Gestor de ${all[index].sector})`,
       managerNotes: notes.trim(),
       purchaseStatus: 'cancelado',
       updatedAt: new Date().toISOString(),
@@ -1809,6 +1843,7 @@ export const storage = {
     email: string; 
     role: UserRole; 
     sector: SectorType; 
+    allowedSectors?: SectorType[];
     position: string; 
     password?: string;
     allowedProjects?: ProjectType[];
@@ -1817,15 +1852,17 @@ export const storage = {
   }): User {
     const allUsers = this.getUsers();
     const isApprover = data.role === 'aprovador' ? true : Boolean(data.isApprover);
+    const normalizedSectors = normalizeAllowedSectors(data.allowedSectors, data.sector);
     const newUser: User = {
       id: `user-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       name: data.name,
       email: data.email,
       role: data.role,
       sector: data.sector,
+      allowedSectors: normalizedSectors,
       position: data.position || 'Colaborador',
       password: data.password?.trim() || '123456',
-      allowedProjects: normalizeAllowedProjects(data.allowedProjects, data.role, data.sector),
+      allowedProjects: normalizeAllowedProjects(data.allowedProjects, data.role, data.sector, normalizedSectors),
       isApprover,
       approverLevel: isApprover && data.approverLevel ? data.approverLevel : undefined,
       createdAt: new Date().toISOString(),
@@ -1845,13 +1882,20 @@ export const storage = {
     const updatedData = { ...data };
     const nextRole = updatedData.role || allUsers[index].role;
     const nextSector = updatedData.sector || allUsers[index].sector;
-    if (isDedicatedOperationSector(nextSector)) {
+    const nextAllowedSectors = normalizeAllowedSectors(
+      updatedData.allowedSectors !== undefined ? updatedData.allowedSectors : allUsers[index].allowedSectors,
+      nextSector
+    );
+    updatedData.allowedSectors = nextAllowedSectors;
+
+    if (nextAllowedSectors.length === 1 && isDedicatedOperationSector(nextSector)) {
       updatedData.allowedProjects = [nextSector];
     } else if (updatedData.allowedProjects !== undefined) {
       updatedData.allowedProjects = normalizeAllowedProjects(
         updatedData.allowedProjects,
         nextRole,
-        nextSector
+        nextSector,
+        nextAllowedSectors
       );
     }
     if (nextRole === 'aprovador') {

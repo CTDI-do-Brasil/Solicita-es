@@ -3,6 +3,7 @@ import { pool } from '../db';
 import {
   hashPassword,
   mapSafeUserRow,
+  parseAllowedSectorsSafe,
   requireAuth,
   requireRoles,
   verifyPassword,
@@ -21,7 +22,7 @@ function canManageSectorCollaborators(role: string): boolean {
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const result = await pool.query(
-      `SELECT id, name, email, role, sector, position, avatar_url, allowed_projects, is_approver, approver_level, created_at
+      `SELECT id, name, email, role, sector, allowed_sectors, position, avatar_url, allowed_projects, is_approver, approver_level, created_at
        FROM users ORDER BY name ASC`
     );
     res.json(result.rows.map(mapSafeUserRow));
@@ -67,9 +68,16 @@ router.post('/', async (req: Request, res: Response) => {
 
     const id = typeof data.id === 'string' && data.id.trim() ? data.id.trim() : `user-${Date.now()}`;
     const now = new Date();
-    const isDedicatedOp =
-      sector === 'CSP Pinheiros' || sector === 'CSP Manaus' || sector === 'IH Manaus';
-    const allowedProjects = isDedicatedOp
+    const normalizedSectors = isMaster
+      ? parseAllowedSectorsSafe(data.allowedSectors, sector)
+      : [sector];
+    const allowedSectorsJson = JSON.stringify(normalizedSectors);
+    const onlyDedicatedSingle =
+      normalizedSectors.length === 1 &&
+      (normalizedSectors[0] === 'CSP Pinheiros' ||
+        normalizedSectors[0] === 'CSP Manaus' ||
+        normalizedSectors[0] === 'IH Manaus');
+    const allowedProjects = onlyDedicatedSingle
       ? JSON.stringify([sector])
       : data.allowedProjects !== undefined
         ? (Array.isArray(data.allowedProjects) ? JSON.stringify(data.allowedProjects) : String(data.allowedProjects))
@@ -81,9 +89,9 @@ router.post('/', async (req: Request, res: Response) => {
     const hashedPassword = hashPassword(rawPassword);
 
     const query = `
-      INSERT INTO users (id, name, email, role, sector, position, avatar_url, password, allowed_projects, is_approver, approver_level, created_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-      RETURNING id, name, email, role, sector, position, avatar_url, allowed_projects, is_approver, approver_level, created_at;
+      INSERT INTO users (id, name, email, role, sector, allowed_sectors, position, avatar_url, password, allowed_projects, is_approver, approver_level, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      RETURNING id, name, email, role, sector, allowed_sectors, position, avatar_url, allowed_projects, is_approver, approver_level, created_at;
     `;
 
     const values = [
@@ -92,6 +100,7 @@ router.post('/', async (req: Request, res: Response) => {
       email,
       role,
       sector,
+      allowedSectorsJson,
       data.position ?? '',
       data.avatarUrl || null,
       hashedPassword,
@@ -156,7 +165,7 @@ router.put('/:id/password', async (req: Request, res: Response) => {
     const hashed = hashPassword(rawNew);
     const updated = await pool.query(
       `UPDATE users SET password = $1 WHERE id = $2
-       RETURNING id, name, email, role, sector, position, avatar_url, allowed_projects, is_approver, approver_level, created_at`,
+       RETURNING id, name, email, role, sector, allowed_sectors, position, avatar_url, allowed_projects, is_approver, approver_level, created_at`,
       [hashed, id]
     );
 
@@ -217,12 +226,24 @@ router.put('/:id', async (req: Request, res: Response) => {
     const nextRole = isMaster ? (data.role || null) : null;
     const nextSector = isMaster ? (data.sector || null) : null;
     const effectiveSector = nextSector || targetUser.sector;
-    const isDedicatedOp =
-      effectiveSector === 'CSP Pinheiros' ||
-      effectiveSector === 'CSP Manaus' ||
-      effectiveSector === 'IH Manaus';
+    const nextAllowedSectorsList = isMaster
+      ? (data.allowedSectors !== undefined || nextSector !== null
+          ? parseAllowedSectorsSafe(
+              data.allowedSectors !== undefined ? data.allowedSectors : targetUser.allowed_sectors,
+              effectiveSector
+            )
+          : null)
+      : null;
+    const effectiveSectorsForProjectCheck =
+      nextAllowedSectorsList || parseAllowedSectorsSafe(targetUser.allowed_sectors, effectiveSector);
+    const onlyDedicatedSingle =
+      effectiveSectorsForProjectCheck.length === 1 &&
+      (effectiveSectorsForProjectCheck[0] === 'CSP Pinheiros' ||
+        effectiveSectorsForProjectCheck[0] === 'CSP Manaus' ||
+        effectiveSectorsForProjectCheck[0] === 'IH Manaus');
 
-    const allowedProjects = isDedicatedOp
+    const allowedSectorsJson = nextAllowedSectorsList ? JSON.stringify(nextAllowedSectorsList) : null;
+    const allowedProjects = onlyDedicatedSingle
       ? JSON.stringify([effectiveSector])
       : data.allowedProjects !== undefined
         ? (Array.isArray(data.allowedProjects) ? JSON.stringify(data.allowedProjects) : String(data.allowedProjects))
@@ -247,14 +268,15 @@ router.put('/:id', async (req: Request, res: Response) => {
         email = COALESCE($2, email),
         role = COALESCE($3, role),
         sector = COALESCE($4, sector),
-        position = COALESCE($5, position),
-        avatar_url = COALESCE($6, avatar_url),
-        password = COALESCE($7, password),
-        allowed_projects = COALESCE($8, allowed_projects),
-        is_approver = COALESCE($9, is_approver),
-        approver_level = CASE WHEN $10::boolean THEN $11 ELSE approver_level END
-      WHERE id = $12
-      RETURNING id, name, email, role, sector, position, avatar_url, allowed_projects, is_approver, approver_level, created_at;
+        allowed_sectors = COALESCE($5, allowed_sectors),
+        position = COALESCE($6, position),
+        avatar_url = COALESCE($7, avatar_url),
+        password = COALESCE($8, password),
+        allowed_projects = COALESCE($9, allowed_projects),
+        is_approver = COALESCE($10, is_approver),
+        approver_level = CASE WHEN $11::boolean THEN $12 ELSE approver_level END
+      WHERE id = $13
+      RETURNING id, name, email, role, sector, allowed_sectors, position, avatar_url, allowed_projects, is_approver, approver_level, created_at;
     `;
 
     const values = [
@@ -262,6 +284,7 @@ router.put('/:id', async (req: Request, res: Response) => {
       nextEmail,
       nextRole,
       nextSector,
+      allowedSectorsJson,
       data.position !== undefined ? String(data.position) : null,
       data.avatarUrl !== undefined ? (data.avatarUrl || null) : null,
       hashedPassword,

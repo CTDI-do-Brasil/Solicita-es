@@ -164,6 +164,7 @@ export interface User {
   email: string;
   role: UserRole;
   sector: SectorType;
+  allowedSectors?: SectorType[];
   position: string;
   avatarUrl?: string;
   password?: string;
